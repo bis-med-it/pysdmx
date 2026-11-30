@@ -6,6 +6,8 @@ import pytest
 
 from pysdmx import errors
 from pysdmx.api.fmr.maintenance import RegistryMaintenanceClient
+from pysdmx.io import read_sdmx
+from pysdmx.io.format import Format
 from pysdmx.io.json.sdmxjson2.messages import (
     JsonMetadataMessage,
     JsonStructureMessage,
@@ -426,3 +428,22 @@ def test_structure_maintenance_only_availability_constraints(
 
     # No request is sent
     assert respx_mock.calls.call_count == 0
+
+
+@pytest.mark.xml
+def test_structure_maintenance_sdmx_ml(
+    respx_mock, end_point_in, end_point_out_structure, user, pwd
+):
+    # SDMX-ML 2.1 keeps the finality of a structure with a two-part version
+    cd = Code("A", name="Code A")
+    cl = Codelist("CL", agency="TEST", name="CL", is_final=True, items=(cd,))
+    respx_mock.post(end_point_out_structure).mock(
+        return_value=httpx.Response(200)
+    )
+    client = RegistryMaintenanceClient(end_point_in, user, pwd)
+
+    client.put_structures([cl], structure_format=Format.STRUCTURE_SDMX_ML_2_1)
+
+    request = respx_mock.calls[0].request
+    assert request.headers["Content-Type"] == "application/xml"
+    assert read_sdmx(request.content.decode()).structures[0].is_final is True
