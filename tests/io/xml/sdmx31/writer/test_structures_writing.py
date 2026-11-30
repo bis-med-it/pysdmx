@@ -1417,3 +1417,23 @@ def test_vtl_item_31_apostrophes_preserved(complete_header):
     assert re_read.items[0].name == "Item's name"
     assert re_read.items[0].description == "Item's description"
     assert re_read.items[0].annotations == scheme.items[0].annotations
+
+
+def test_measure_usage_round_trip(complete_header):
+    urn = "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=A:CS(1.0)."
+    comps = [
+        Component(c, req, role, Concept(c, urn=urn + c))
+        for c, req, role in (
+            ("FREQ", True, Role.DIMENSION),
+            ("OBS_VALUE", True, Role.MEASURE),
+            ("OBS_NOTE", False, Role.MEASURE),
+        )
+    ]
+    dsd = DataStructureDefinition(
+        "D", agency="A", name="D", components=Components(comps)
+    )
+
+    result = write([dsd], header=complete_header)
+
+    re_read = read(result, validate=True)[0]
+    assert [c.required for c in re_read.components.measures] == [True, False]

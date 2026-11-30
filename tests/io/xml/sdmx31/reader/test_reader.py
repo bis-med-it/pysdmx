@@ -587,6 +587,14 @@ def test_component_enum_ref_round_trip_31(samples_folder):
     )
 
 
+def test_measure_without_usage_is_optional_31(samples_folder):
+    data_path = samples_folder / "dsd_enum_ref_no_codelist.xml"
+
+    dsd = read_sdmx(data_path, validate=True).structures[0]
+
+    assert dsd.components["OBS_VALUE"].required is False
+
+
 def test_read_empty_structure_containers_31(samples_folder):
     data_path = samples_folder / "structures_empty_containers.xml"
     input_str, read_format = process_string_to_read(data_path)
