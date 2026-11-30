@@ -352,9 +352,13 @@ def get_datasets(
     this is required for:
 
     - Data validation against its structure
-    - Data writing in SDMX-ML Structure Specific with DimensionAtObservation
-      not equal to AllDimensions or Generic formats
+    - Data writing, in any format
     - Execution of VTL scripts over PandasDataset
+
+    As the structure is a :class:`Schema <pysdmx.model.dataflow.Schema>`,
+    the values are cast to the data types of the components (e.g. ``007``
+    in a ``Double`` measure becomes ``7.0``), so the text received cannot
+    always be written back as it came.
 
     .. important::
         When reading a SDMX-JSON structure message (as the structure argument),
