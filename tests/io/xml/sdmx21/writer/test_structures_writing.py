@@ -2602,3 +2602,22 @@ def test_vtl_item_21_apostrophes_preserved(complete_header):
     assert re_read.items[0].name == "Item's name"
     assert re_read.items[0].description == "Item's description"
     assert re_read.items[0].annotations == scheme.items[0].annotations
+
+
+def test_time_only_dsd_round_trip(complete_header):
+    urn = "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=A:CS(1.0)."
+    comps = [
+        Component(c, True, role, Concept(c, urn=urn + c))
+        for c, role in (
+            ("TIME_PERIOD", Role.DIMENSION),
+            ("OBS_VALUE", Role.MEASURE),
+        )
+    ]
+    dsd = DataStructureDefinition(
+        "D", agency="A", name="D", components=Components(comps)
+    )
+
+    result = write([dsd], header=complete_header)
+
+    re_read = read(result, validate=True)[0]
+    assert [d.id for d in re_read.components.dimensions] == ["TIME_PERIOD"]
