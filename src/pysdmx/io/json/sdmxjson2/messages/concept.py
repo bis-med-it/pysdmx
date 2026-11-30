@@ -35,8 +35,15 @@ class JsonConcept(NameableType, frozen=True, omit_defaults=True):
     isoConceptReference: Optional[IsoConceptReference] = None
     links: Sequence[JsonLink] = ()
 
-    def to_model(self, codelists: Sequence[Codelist]) -> Concept:
-        """Converts a JsonConcept to a standard concept."""
+    def to_model(
+        self, codelists: Sequence[Codelist], urn: Optional[str] = None
+    ) -> Concept:
+        """Converts a JsonConcept to a standard concept.
+
+        Args:
+            codelists: The codelists the concept may be coded with.
+            urn: The URN of the concept, used when it has no self link.
+        """
         repr_ = self.coreRepresentation
         if repr_:
             if repr_.enumerationFormat and repr_.enumerationFormat.dataType:
@@ -54,7 +61,7 @@ class JsonConcept(NameableType, frozen=True, omit_defaults=True):
             codes = None
             cl_ref = None
         urn_lnk = [lnk for lnk in self.links if lnk.rel == "self"]
-        c_urn = urn_lnk[0].urn if len(urn_lnk) > 0 else None
+        c_urn = (urn_lnk[0].urn if len(urn_lnk) > 0 else None) or urn
         return Concept(
             id=self.id,
             dtype=dt,
@@ -106,7 +113,11 @@ class JsonConceptScheme(ItemSchemeType, frozen=True, omit_defaults=True):
     def to_model(self, codelists: Sequence[JsonCodelist]) -> ConceptScheme:
         """Converts a JsonConceptScheme to a standard concept scheme."""
         cls = [cl.to_model() for cl in codelists]
-        concepts = [c.to_model(cls) for c in self.concepts]
+        urn = (
+            "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept="
+            f"{self.agency}:{self.id}({self.version})."
+        )
+        concepts = [c.to_model(cls, urn + c.id) for c in self.concepts]
         return ConceptScheme(
             id=self.id,
             name=self.name,
