@@ -692,6 +692,43 @@ class Dataflow(
             else None
         )
 
+    def to_schema(self) -> Schema:
+        """Generates a Schema class from the Dataflow.
+
+        The schema has the agency, id, version and name of the dataflow,
+        and the components and groups of its data structure, so data
+        written with it refers to the dataflow.
+
+        Returns:
+            The schema of the dataflow, with ``context="dataflow"``.
+
+        Raises:
+            Invalid: If the structure of the dataflow is not a
+                ``DataStructureDefinition`` (e.g. only a reference to it).
+        """
+        if not isinstance(self.structure, DataStructureDefinition):
+            raise Invalid(
+                "Missing data structure",
+                "The schema of a dataflow needs its structure as a "
+                "DataStructureDefinition, not as a reference. "
+                f"Check the {self.short_urn}.",
+            )
+        dsd = self.structure
+        return Schema(
+            context="dataflow",
+            agency=(
+                self.agency.id
+                if isinstance(self.agency, Agency)
+                else self.agency
+            ),
+            id=self.id,
+            groups=dsd.groups,
+            components=dsd.components,
+            version=self.version,
+            artefacts=dsd.to_schema().artefacts,
+            name=self.name,
+        )
+
 
 class ProvisionAgreement(
     MaintainableArtefact, frozen=True, omit_defaults=True, kw_only=True
