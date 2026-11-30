@@ -102,3 +102,13 @@ def test_concept_coded(concept_coded_representation: Concept):
 def test_concept_no_name(concept_no_name):
     with pytest.raises(errors.Invalid, match="must have a name"):
         JsonConcept.from_model(concept_no_name)
+
+
+def test_concept_time_facets_not_datetimes():
+    facets = Facets(start_time="1950", end_time="2000-Q1")
+    concept = Concept("TP", name="Time", dtype=DataType.YEAR, facets=facets)
+
+    sjson = JsonConcept.from_model(concept)
+
+    assert sjson.coreRepresentation.format.startTime == "1950"
+    assert sjson.coreRepresentation.format.endTime == "2000-Q1"
