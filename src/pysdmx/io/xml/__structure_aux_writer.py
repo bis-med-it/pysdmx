@@ -819,13 +819,13 @@ def __write_component(
 
     attributes = ""
     attribute_relation = ""
+    if references_30 and item.role != Role.DIMENSION:
+        status = MANDATORY_LOW if item.required else OPTIONAL_LOW
+        attributes += f"{USAGE}={status!r} "
+    elif item.role == Role.ATTRIBUTE:
+        status = MANDATORY if item.required else CONDITIONAL
+        attributes += f"{AS_STATUS}={status!r} "
     if item.role == Role.ATTRIBUTE:
-        if references_30:
-            status = MANDATORY_LOW if item.required else OPTIONAL_LOW
-            attributes += f"{USAGE}={status!r} "
-        else:
-            status = MANDATORY if item.required else CONDITIONAL
-            attributes += f"{AS_STATUS}={status!r} "
         attribute_relation = __write_attribute_relation(
             item, add_indent(indent), component_info, groups, references_30
         )

@@ -1068,7 +1068,8 @@ class StructureParser(Struct):
         self, comp: Dict[str, Any], role: Role, element_info: Dict[str, Any]
     ) -> Component:
         comp[ROLE.lower()] = role
-        comp[REQUIRED] = True
+        # In SDMX-ML 3.x, measures and attributes without usage are optional
+        comp[REQUIRED] = role == Role.DIMENSION or not self.is_sdmx_30
 
         self.__format_local_rep(comp) if LOCAL_REP in comp else None
 
@@ -1098,11 +1099,7 @@ class StructureParser(Struct):
 
         if AS_STATUS in comp or USAGE in comp:
             status_key = AS_STATUS if AS_STATUS in comp else USAGE
-            if (
-                comp[status_key] != MANDATORY
-                and comp[status_key] != MANDATORY_LOW
-            ):
-                comp[REQUIRED] = False
+            comp[REQUIRED] = comp[status_key] in (MANDATORY, MANDATORY_LOW)
             del comp[status_key]
 
         unwanted_keys = ["position", ANNOTATIONS, CON_ROLE]
