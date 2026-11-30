@@ -21,6 +21,7 @@ from pysdmx.model import (
     MetadataAttribute,
     MetadataReport,
     Organisation,
+    Reference,
 )
 from pysdmx.model.message import Header
 
@@ -426,3 +427,55 @@ def test_structure_maintenance_only_availability_constraints(
 
     # No request is sent
     assert respx_mock.calls.call_count == 0
+
+
+def test_delete_structures_dependents_first(
+    respx_mock, structure, end_point_in, end_point_out_structure, user, pwd
+):
+    respx_mock.delete(url__startswith=end_point_out_structure).mock(
+        return_value=httpx.Response(200)
+    )
+    client = RegistryMaintenanceClient(end_point_in, user, pwd)
+
+    client.delete_structure(
+        [
+            structure,
+            "DataStructure=TEST:DSD(1.0)",
+            Reference(
+                sdmx_type="Dataflow", agency="TEST", id="DF", version="1.0"
+            ),
+        ]
+    )
+
+    assert [str(c.request.url) for c in respx_mock.calls] == [
+        f"{end_point_out_structure}/dataflow/TEST/DF/1.0",
+        f"{end_point_out_structure}/datastructure/TEST/DSD/1.0",
+        f"{end_point_out_structure}/codelist/TEST/CL_TEST/1.0",
+    ]
+    assert respx_mock.calls[0].request.headers["Authorization"] == (
+        __compute_pwd(user, pwd)
+    )
+
+
+def test_delete_structure_refused(
+    respx_mock, end_point_in, end_point_out_structure, user, pwd
+):
+    msg = "Codelist TEST:CL(1.0) is referenced by DataStructure TEST:DSD(1.0)"
+    respx_mock.delete(url__startswith=end_point_out_structure).mock(
+        return_value=httpx.Response(400, text=msg)
+    )
+    client = RegistryMaintenanceClient(end_point_in, user, pwd)
+
+    with pytest.raises(errors.Invalid, match="referenced by DataStructure"):
+        client.delete_structure(
+            ["Codelist=TEST:CL(1.0)", "Codelist=TEST:X(1.0)"]
+        )
+
+    assert respx_mock.calls.call_count == 1
+
+
+def test_delete_structure_invalid_reference(end_point_in, user, pwd):
+    client = RegistryMaintenanceClient(end_point_in, user, pwd)
+
+    with pytest.raises(errors.Invalid, match="Expected a short URN"):
+        client.delete_structure("CL_TEST")
