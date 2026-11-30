@@ -78,9 +78,12 @@ def write_sdmx(
         for more information.
 
     .. important::
-        To write SDMX-ML Generic or Series messages, the PandasDataset
-        requires to have its structure defined as a
-        :class:`Schema <pysdmx.model.dataflow.Schema>`.
+        To write data in any format, each PandasDataset needs its
+        structure defined as a
+        :class:`Schema <pysdmx.model.dataflow.Schema>`. Its values are
+        then cast to the data types of the components (e.g. ``007`` in
+        a ``Double`` measure becomes ``7.0``), and numbers are written
+        in the same form in every format (e.g. ``7``).
 
     Args:
         sdmx_objects: Model objects to write, including PandasDataset,

@@ -9,6 +9,7 @@ from pysdmx.io import read_sdmx
 from pysdmx.io.csv.sdmx20.reader import read as read_csv
 from pysdmx.io.csv.sdmx20.writer import write
 from pysdmx.io.pd import PandasDataset
+from pysdmx.model import DataType
 from pysdmx.model.concept import Concept
 from pysdmx.model.dataflow import Component, Components, Role, Schema
 from pysdmx.model.dataset import ActionType
@@ -606,3 +607,26 @@ def test_roundtrip_full_datetime(labels):
 
     assert back.at[0, "EMBARGO_TIME"] == "2025-12-19T14:30:00Z"
     assert back.at[0, "DIM1"] == "A"
+
+
+def test_writer_numbers_as_in_sdmx_ml():
+    comps = [
+        Component(c, True, role, Concept(c, dtype=dt))
+        for c, role, dt in (
+            ("FREQ", Role.DIMENSION, DataType.STRING),
+            ("DBL", Role.MEASURE, DataType.DOUBLE),
+            ("FLT", Role.MEASURE, DataType.FLOAT),
+        )
+    ]
+    schema = Schema(
+        context="dataflow", agency="MD", id="DF", components=Components(comps)
+    )
+    data = pd.DataFrame(
+        {"FREQ": ["A", "B"], "DBL": ["007", "NaN"], "FLT": ["1.1", ""]}
+    )
+
+    result = write([PandasDataset(structure=schema, data=data)])
+
+    lines = result.splitlines()
+    assert lines[1].endswith(",A,7,1.1")
+    assert lines[2].endswith(",B,NaN,NaN")
