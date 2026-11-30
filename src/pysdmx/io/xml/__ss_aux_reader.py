@@ -43,15 +43,23 @@ def _merge_groups(df: pd.DataFrame, groups: List[Row]) -> pd.DataFrame:
     """Merges the attributes of the groups into the series.
 
     The batches of groups are merged in their order, and a row keeps the
-    first value it gets for an attribute. A group without key columns
-    matches no row. The attributes follow the columns of the series, in
-    the order they first appear in the groups.
+    first value it gets for an attribute. A group that matches no series,
+    such as a group without key columns, is kept as a row of its own,
+    with the other columns empty, after the series: first those of the
+    batches, in their order, then those without key columns. The
+    attributes follow the columns of the series, in the order they first
+    appear in the groups.
     """
     columns = df.columns.tolist()
+    unmatched: List[Row] = []
+    keyless = [g for g in groups if not any(c in g for c in columns)]
     for keys, rows in _batches(groups, columns).items():
         frame = Columns(None)
-        for row in rows.values():
+        found = set(zip(*(df[key].tolist() for key in keys)))
+        for values, row in rows.items():
             frame.add(row)
+            if values not in found:
+                unmatched.append(row)
         batch = frame.frame()
         # A row keeps the attributes that an earlier batch has set
         filled = [
@@ -64,6 +72,12 @@ def _merge_groups(df: pd.DataFrame, groups: List[Row]) -> pd.DataFrame:
         )
         for name in filled:
             df[name] = df[name].fillna(df.pop(f"{name}_drop"))
+    unmatched.extend(keyless)
+    if unmatched:
+        rows_of_groups = Columns(None)
+        for row in unmatched:
+            rows_of_groups.add(row)
+        df = pd.concat([df, rows_of_groups.frame()], ignore_index=True)
     series = set(columns)
     attributes = dict.fromkeys(
         name for group in groups for name in group if name not in series
@@ -125,11 +139,11 @@ class _StructureSpecificDataSet:
         if self.__has_series:
             # Structure Specific Series
             df = self.__series.frame()
-            if self.__groups:
-                df = _merge_groups(df, self.__groups)
         else:
             # Structure Specific All dimensions
             df = self.__observations.frame()
+        if self.__groups:
+            df = _merge_groups(df, self.__groups)
         attributes = {
             **self.__attributes,
             **self.__data_set_atts(dataset, df.columns),

@@ -1371,15 +1371,16 @@ def test_group_merge_multiple_common_columns(multiple_groups_path):
     assert result is not None
     data = result[0].data
 
+    # The group of A3 matches no series, so it is kept as a row of its own
     expected_data = pd.DataFrame(
         {
-            "DIM1": ["A1", "A1", "A2", "A2"],
-            "DIM2": ["B1", "B1", "B2", "B2"],
-            "TIME_PERIOD": ["2010", "2011", "2010", "2011"],
-            "OBS_VALUE": ["1.0", "2.0", "3.0", "4.0"],
-            "GATTR": ["G1", "G1", "G2", "G2"],
-            "OTHER_ATTR": ["OTHER", "OTHER", None, None],
-            "MISMATCH_ATTR": [None, None, None, None],
+            "DIM1": ["A1", "A1", "A2", "A2", "A3"],
+            "DIM2": ["B1", "B1", "B2", "B2", None],
+            "TIME_PERIOD": ["2010", "2011", "2010", "2011", None],
+            "OBS_VALUE": ["1.0", "2.0", "3.0", "4.0", None],
+            "GATTR": ["G1", "G1", "G2", "G2", None],
+            "OTHER_ATTR": ["OTHER", "OTHER", None, None, None],
+            "MISMATCH_ATTR": [None, None, None, None, "FAIL"],
         },
         dtype=pd.ArrowDtype(pa.string()),
     )
@@ -1425,19 +1426,58 @@ def test_group_merge_attribute_of_two_group_types(multiple_groups_path):
 
 
 def test_group_merge_group_without_series_columns(multiple_groups_path):
-    # Such a group matches no row, as a group whose key no series has
+    # Such a group matches no series, so it is kept as a row of its own
     data = read_with_groups(
         multiple_groups_path,
         '<Group xsi:type="ns1:GROUP_X" DIMX="X1" OTHER_ATTR="O1"/>',
         '<Group xsi:type="ns1:GROUP_DIM1" DIM1="A1" GATTR="G1"/>',
     )
 
-    expected = series_with(
-        DIMX=[None, None, None, None],
-        OTHER_ATTR=[None, None, None, None],
-        GATTR=["G1", "G1", None, None],
+    expected = pd.DataFrame(
+        {
+            "DIM1": ["A1", "A1", "A2", "A2", None],
+            "DIM2": ["B1", "B1", "B2", "B2", None],
+            "TIME_PERIOD": ["2010", "2011", "2010", "2011", None],
+            "OBS_VALUE": ["1.0", "2.0", "3.0", "4.0", None],
+            "DIMX": [None, None, None, None, "X1"],
+            "OTHER_ATTR": [None, None, None, None, "O1"],
+            "GATTR": ["G1", "G1", None, None, None],
+        },
+        dtype=pd.ArrowDtype(pa.string()),
     )
     pd.testing.assert_frame_equal(data, expected)
+
+
+def test_group_merge_groups_without_series(multiple_groups_path):
+    # Without series, every group is kept as a row of its own
+    text = multiple_groups_path.read_text(encoding="utf-8")
+    start = text.index("<Series ")
+    end = text.index("</message:DataSet>")
+    data = read_sdmx(text[:start] + text[end:], validate=True).data[0].data
+
+    expected = pd.DataFrame(
+        {
+            "DIM1": ["A1", "A2", "A1", "A3"],
+            "DIM2": ["B1", "B2", None, None],
+            "GATTR": ["G1", "G2", None, None],
+            "OTHER_ATTR": [None, None, "OTHER", None],
+            "MISMATCH_ATTR": [None, None, None, "FAIL"],
+        },
+        dtype=pd.ArrowDtype(pa.string()),
+    )
+    pd.testing.assert_frame_equal(data, expected)
+
+
+def test_generic_group_without_series(generic_groups):
+    # The first group no longer matches a series: it is kept as a row
+    text = generic_groups.read_text(encoding="utf-8").replace(
+        '"L_REP_CTY" value="MX"', '"L_REP_CTY" value="ZZ"', 1
+    )
+
+    data = read_sdmx(text, validate=True).data[0].data
+
+    assert len(data) == 177
+    assert data.iloc[-1][["L_REP_CTY", "AVAILABILITY"]].tolist() == ["ZZ", "K"]
 
 
 def test_constraint_with_cube_region(samples_folder):
