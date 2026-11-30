@@ -165,6 +165,15 @@ class ItemSchemeType(MaintainableType, frozen=True, omit_defaults=True):
     isPartial: bool = False
 
 
+def _time_facet(value: Optional[datetime]) -> Optional[datetime]:
+    """Makes a time facet timezone-aware, if it is a datetime.
+
+    The SDMX-ML readers keep time facets that are not datetimes (e.g.
+    ``1950`` or ``2000-Q1``) as strings. They are written as they are.
+    """
+    return ensure_tz_aware(value) if isinstance(value, datetime) else value
+
+
 class JsonTextFormat(msgspec.Struct, frozen=True, omit_defaults=True):
     """SDMX-JSON payload for TextFormat."""
 
@@ -207,8 +216,8 @@ class JsonTextFormat(msgspec.Struct, frozen=True, omit_defaults=True):
                     facets.end_value,
                     facets.decimals,
                     facets.pattern,
-                    ensure_tz_aware(facets.start_time),
-                    ensure_tz_aware(facets.end_time),
+                    _time_facet(facets.start_time),
+                    _time_facet(facets.end_time),
                     facets.is_sequence,
                     facets.is_multilingual,
                     timeInterval=facets.time_interval,
