@@ -30,7 +30,7 @@ def body():
 
 def test_sanitize_asterisk(respx_mock, service: RestService, end_point, body):
     query = DataQuery(DataContext.DATAFLOW, "BIS", "EXR", "*", "M.USD.CHF")
-    url = f"{end_point}/data/dataflow/BIS/EXR/%2A/M.USD.CHF/"
+    url = f"{end_point}/data/dataflow/BIS/EXR/%2A/M.USD.CHF"
     route = respx_mock.get(url).mock(
         return_value=httpx.Response(200, content=body)
     )
@@ -40,21 +40,23 @@ def test_sanitize_asterisk(respx_mock, service: RestService, end_point, body):
     assert route.called
 
 
-def test_sanitize_comma(respx_mock, service: RestService, end_point, body):
+def test_comma_as_is(respx_mock, service: RestService, end_point, body):
     query = DataQuery(DataContext.DATAFLOW, "BIS", "EXR", "1.0,2.0")
-    url = f"{end_point}/data/dataflow/BIS/EXR/1.0%2C2.0/"
+    url = f"{end_point}/data/dataflow/BIS/EXR/1.0,2.0"
     route = respx_mock.get(url).mock(
         return_value=httpx.Response(200, content=body)
     )
 
     service.data(query)
 
-    assert route.called
+    # respx matches %2C too, so the path sent is checked as it is
+    raw_path = route.calls.last.request.url.raw_path
+    assert raw_path.endswith(b"/data/dataflow/BIS/EXR/1.0,2.0")
 
 
 def test_sanitize_plus_sign(respx_mock, service: RestService, end_point, body):
     query = DataQuery(DataContext.DATAFLOW, "BIS", "EXR", "+")
-    url = f"{end_point}/data/dataflow/BIS/EXR/%2B/"
+    url = f"{end_point}/data/dataflow/BIS/EXR/%2B"
     route = respx_mock.get(url).mock(
         return_value=httpx.Response(200, content=body)
     )
