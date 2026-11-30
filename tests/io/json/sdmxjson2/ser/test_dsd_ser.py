@@ -702,3 +702,11 @@ def test_write_attribute_measure_relationships(body_rels):
             assert sorted(a.measureRelationship) == ["MEAS1", "MEAS3"]
         else:
             pytest.fail("Unexpected attribute")
+
+
+def test_dsd_time_only(dsd: DataStructureDefinition):
+    time = dsd.components["TIME_PERIOD"]
+    time_only = msgspec.structs.replace(dsd, components=Components([time]))
+
+    with pytest.raises(errors.Invalid, match="besides the time dimension"):
+        JsonDataStructure.from_model(time_only)

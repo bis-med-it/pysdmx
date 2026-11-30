@@ -1118,7 +1118,7 @@ class StructureParser(Struct):
         comp_list = []
 
         if TIME_DIM in element:
-            element[DIM] = add_list(element[DIM])
+            element[DIM] = add_list(element.get(DIM, []))
             element[DIM].append(element[TIME_DIM])
             del element[TIME_DIM]
 

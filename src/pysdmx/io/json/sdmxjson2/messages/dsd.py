@@ -594,6 +594,13 @@ class JsonDataStructure(MaintainableType, frozen=True, omit_defaults=True):
                 "SDMX-JSON data structures must have a name",
                 {"data_structure": dsd.id},
             )
+        if all(d.id == "TIME_PERIOD" for d in dsd.components.dimensions):
+            raise errors.Invalid(
+                "Invalid input",
+                "SDMX-JSON data structures need a dimension besides the "
+                "time dimension",
+                {"data_structure": dsd.id},
+            )
 
         return JsonDataStructure(
             agency=(
