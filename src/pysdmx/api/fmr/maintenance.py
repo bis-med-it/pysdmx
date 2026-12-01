@@ -3,13 +3,15 @@
 import warnings
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Optional, Sequence, Union
+from typing import Optional, Sequence, Union, cast
 
 import httpx
 import msgspec
 
 from pysdmx.errors import InternalError, Invalid, NotImplemented, Unauthorized
+from pysdmx.io.format import Format
 from pysdmx.io.json.sdmxjson2.writer import serializers
+from pysdmx.io.writer import write_sdmx
 from pysdmx.model import AvailabilityConstraint, MetadataReport
 from pysdmx.model.__base import MaintainableArtefact
 from pysdmx.model.message import (
@@ -300,7 +302,8 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
 
     def __post(
         self,
-        message: Union[MetadataMessage, StructureMessage],
+        body: Union[str, bytes],
+        content_type: str,
         action: StructureAction,
         endpoint: str,
     ) -> None:
@@ -308,18 +311,13 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
             try:
                 auth = self.__build_auth()
                 headers = {
-                    "Content-Type": "application/text",
+                    "Content-Type": content_type,
                     "Action": action.value,
                 }
-                if isinstance(message, MetadataMessage):
-                    serializer = serializers.metadata_message
-                else:
-                    serializer = serializers.structure_message
-                bodyjs = self._encoder.encode(serializer.from_model(message))
                 r = client.post(
                     endpoint,
                     headers=headers,
-                    content=bodyjs,
+                    content=body,
                     timeout=self._timeout,
                     auth=auth,
                 )
@@ -332,6 +330,7 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
         artefacts: Sequence[MaintainableArtefact],
         header: Optional[Header] = None,
         action: StructureAction = StructureAction.Replace,
+        structure_format: Format = Format.STRUCTURE_SDMX_JSON_2_0_0,
     ) -> None:
         """EXPERIMENTAL: Upload SDMX structures to the FMR.
 
@@ -348,6 +347,20 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
                 supplied, pysdmx will generate one for you.
             action: How to apply the changes in case of already existing
                 structures.
+            structure_format: The SDMX structure format the structures are
+                sent in. Defaults to SDMX-JSON 2.0. FMR 12.5 reads
+                SDMX-JSON 2.0, SDMX-ML 2.1 and SDMX-ML 3.0, and rejects
+                SDMX-JSON 2.1 and SDMX-ML 3.1. SDMX-ML 2.1 is the only
+                format with ``isFinal``: the FMR stores the structures
+                sent in SDMX-JSON 2.0 or SDMX-ML 3.0 as not final,
+                whatever their version, so use SDMX-ML 2.1 to upload
+                final structures. SDMX-ML formats are sent as
+                ``application/xml`` and need the ``pysdmx[xml]`` extra;
+                SDMX-JSON formats are sent as ``application/text``.
+
+        Raises:
+            Invalid: If the structures cannot be written in
+                ``structure_format``, or the FMR rejects them.
 
         Warns:
             UserWarning: If ``artefacts`` contains availability constraints.
@@ -374,9 +387,16 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
                 UserWarning,
                 stacklevel=2,
             )
-        message = StructureMessage(header=header, structures=structures)
+        body = cast(
+            str,
+            write_sdmx(
+                structures, structure_format, header=header, prettyprint=False
+            ),
+        )
+        xml = "+xml" in structure_format.value
+        content_type = "application/xml" if xml else "application/text"
         endpoint = f"{self._api_endpoint}/ws/secure/sdmxapi/rest"
-        return self.__post(message, action, endpoint)
+        return self.__post(body, content_type, action, endpoint)
 
     def put_metadata_reports(
         self,
@@ -399,5 +419,8 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
         if not header:
             header = Header()
         message = MetadataMessage(header=header, reports=reports)
+        body = self._encoder.encode(
+            serializers.metadata_message.from_model(message)
+        )
         endpoint = f"{self._api_endpoint}/ws/secure/sdmx/v2/metadata"
-        return self.__post(message, action, endpoint)
+        return self.__post(body, "application/text", action, endpoint)
