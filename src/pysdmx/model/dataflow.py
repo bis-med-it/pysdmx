@@ -738,6 +738,56 @@ class ProvisionAgreement(
     dataflow: str
     provider: str
 
+    def to_schema(self, dataflow: Dataflow) -> Schema:
+        """Generates a Schema class from the ProvisionAgreement.
+
+        A provision agreement only references its dataflow, so the
+        dataflow, with its data structure, must be given. The schema has
+        the agency, id, version and name of the provision agreement, and
+        the components and groups of the data structure of the dataflow.
+
+        Args:
+            dataflow: The dataflow of the provision agreement, with its
+                structure as a ``DataStructureDefinition``.
+
+        Returns:
+            The schema of the provision agreement, with
+            ``context="provisionagreement"``.
+
+        Raises:
+            Invalid: If ``dataflow`` is not the dataflow of the provision
+                agreement, or its structure is not a
+                ``DataStructureDefinition``.
+        """
+        agency = (
+            dataflow.agency.id
+            if isinstance(dataflow.agency, Agency)
+            else dataflow.agency
+        )
+        # Both a URN and a short URN end with Agency:Id(Version)
+        expected = f"{agency}:{dataflow.id}({dataflow.version})"
+        if self.dataflow.rpartition("=")[2] != expected:
+            raise Invalid(
+                "Wrong dataflow",
+                f"{dataflow.short_urn} is not the dataflow of the provision "
+                f"agreement {self.short_urn} ({self.dataflow}).",
+            )
+        schema = dataflow.to_schema()
+        return Schema(
+            context="provisionagreement",
+            agency=(
+                self.agency.id
+                if isinstance(self.agency, Agency)
+                else self.agency
+            ),
+            id=self.id,
+            groups=schema.groups,
+            components=schema.components,
+            version=self.version,
+            artefacts=schema.artefacts,
+            name=self.name,
+        )
+
 
 def _infer_attribute_relationships(
     components: Components, groups: Optional[Sequence[Group]]

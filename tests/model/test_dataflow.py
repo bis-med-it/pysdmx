@@ -8,20 +8,25 @@ from pysdmx.model import (
     Concept,
     Dataflow,
     DataStructureDefinition,
+    ProvisionAgreement,
     Role,
 )
 from pysdmx.model.dataflow import Group
 
 
-def test_to_schema():
+@pytest.fixture
+def dsd():
     freq = Component("FREQ", True, Role.DIMENSION, Concept("FREQ"))
-    dsd = DataStructureDefinition(
+    return DataStructureDefinition(
         "D",
         agency="B",
         version="2.0",
         components=Components([freq]),
         groups=[Group("G", dimensions=["FREQ"])],
     )
+
+
+def test_to_schema(dsd):
     dataflow = Dataflow("F", agency=Agency("A"), name="Flow", structure=dsd)
 
     schema = dataflow.to_schema()
@@ -38,3 +43,34 @@ def test_to_schema_reference():
 
     with pytest.raises(Invalid, match="DataStructureDefinition"):
         dataflow.to_schema()
+
+
+def test_provision_agreement_to_schema(dsd):
+    dataflow = Dataflow("F", agency="A", structure=dsd)
+    pa = ProvisionAgreement(
+        id="PA",
+        agency="A",
+        name="Agreement",
+        dataflow="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=A:F(1.0)",
+        provider="DataProvider=A:DATA_PROVIDERS(1.0).P",
+    )
+
+    schema = pa.to_schema(dataflow)
+
+    assert schema.short_urn == "ProvisionAgreement=A:PA(1.0)"
+    assert schema.name == "Agreement"
+    assert schema.components == dsd.components
+    assert schema.groups == dsd.groups
+
+
+def test_provision_agreement_to_schema_other_dataflow(dsd):
+    dataflow = Dataflow("F", agency="A", structure=dsd)
+    pa = ProvisionAgreement(
+        id="PA",
+        agency="A",
+        dataflow="Dataflow=A:OTHER(1.0)",
+        provider="DataProvider=A:DATA_PROVIDERS(1.0).P",
+    )
+
+    with pytest.raises(Invalid, match="not the dataflow"):
+        pa.to_schema(dataflow)
