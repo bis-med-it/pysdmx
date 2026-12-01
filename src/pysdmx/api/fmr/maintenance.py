@@ -348,9 +348,11 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
             action: How to apply the changes in case of already existing
                 structures.
             structure_format: The SDMX structure format the structures are
-                sent in. Defaults to SDMX-JSON 2.0. SDMX-ML 2.1 is the
-                only format with ``isFinal``: the FMR stores the
-                structures sent in SDMX-JSON or SDMX-ML 3.0 as not final,
+                sent in. Defaults to SDMX-JSON 2.0. FMR 12.5 reads
+                SDMX-JSON 2.0, SDMX-ML 2.1 and SDMX-ML 3.0, and rejects
+                SDMX-JSON 2.1 and SDMX-ML 3.1. SDMX-ML 2.1 is the only
+                format with ``isFinal``: the FMR stores the structures
+                sent in SDMX-JSON 2.0 or SDMX-ML 3.0 as not final,
                 whatever their version, so use SDMX-ML 2.1 to upload
                 final structures. SDMX-ML formats are sent as
                 ``application/xml`` and need the ``pysdmx[xml]`` extra;
