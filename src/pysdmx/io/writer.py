@@ -15,6 +15,8 @@ WRITERS = {
     Format.DATA_SDMX_CSV_1_0_0: "pysdmx.io.csv.sdmx10.writer",
     Format.DATA_SDMX_CSV_2_0_0: "pysdmx.io.csv.sdmx20.writer",
     Format.DATA_SDMX_CSV_2_1_0: "pysdmx.io.csv.sdmx21.writer",
+    Format.DATA_SDMX_ML_2_0_COMPACT: "pysdmx.io.xml.sdmx20.writer.compact",
+    Format.DATA_SDMX_ML_2_0_STR: "pysdmx.io.xml.sdmx20.writer.compact",
     Format.DATA_SDMX_ML_2_1_GEN: "pysdmx.io.xml.sdmx21.writer.generic",
     Format.DATA_SDMX_ML_2_1_GENTS: "pysdmx.io.xml.sdmx21.writer.generic_ts",
     Format.DATA_SDMX_ML_2_1_STR: "pysdmx.io.xml.sdmx21.writer."

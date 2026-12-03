@@ -190,13 +190,18 @@ def __group_processing(
     group_codes: list[Dict[str, Any]],
     prettyprint: bool = True,
     count: int = 1,
+    sdmx_20: bool = False,
 ) -> str:
     def __format_group_str(data_info: Dict[Any, Any], group_id: str) -> str:
         """Formats the series as key=value pairs."""
         child2 = "\t\t" if prettyprint else ""
         nl = "\n" if prettyprint else ""
 
-        out_element = f'{child2}<Group xsi:type="ns{count}:{group_id}" '
+        if sdmx_20:
+            # SDMX-ML 2.0 Compact names the element after the group
+            out_element = f"{child2}<{group_id} "
+        else:
+            out_element = f'{child2}<Group xsi:type="ns{count}:{group_id}" '
         for k, v in data_info.items():
             out_element += f'{k}="{__escape_xml_attribute(v)}" '
         out_element += f"/>{nl}"
