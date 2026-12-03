@@ -1,10 +1,12 @@
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from pysdmx.errors import Invalid
 from pysdmx.io.reader import read_sdmx
 from pysdmx.io.xml.sdmx20.reader.compact import read as read_compact
+from pysdmx.io.xml.sdmx20.reader.generic import read as read_generic
 from pysdmx.model.dataset import ActionType
 
 SAMPLES = Path(__file__).parent / "samples"
@@ -82,6 +84,23 @@ def test_compact_structure_reference(namespace, dataset, header, expected):
         namespace=namespace, dataset=dataset, header=header
     )
     assert read_compact(message)[0].structure == expected
+
+
+def test_read_generic():
+    (generic,) = read_generic((SAMPLES / "generic.xml").read_text())
+    (compact,) = read_sdmx(SAMPLES / "compact.xml").data
+    assert generic.structure == "DataStructure=BE2:DSD_EXR(~)"
+    pd.testing.assert_frame_equal(generic.data, compact.data)
+
+
+def test_read_generic_groups():
+    (ds,) = read_sdmx(SAMPLES / "generic_groups.xml").data
+    assert ds.attributes == {"UNIT_MULT": "0"}
+    # The annual USD series has no Obs
+    assert ds.data["FREQ"].tolist() == ["M", "M", "A", "M"]
+    assert ds.data["TITLE"].tolist() == ["US dollar"] * 3 + ["Swiss franc"]
+    assert ds.data["OBS_VALUE"].tolist() == ["1.03", "", "", "0.94"]
+    assert ds.data["DECIMALS"].tolist() == ["4", "4", "", ""]
 
 
 def test_compact_without_structure_reference():

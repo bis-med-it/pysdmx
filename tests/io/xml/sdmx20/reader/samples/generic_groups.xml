@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GenericData xmlns="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/message" xmlns:generic="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/generic">
+    <Header>
+        <ID>IREF1</ID>
+        <Test>false</Test>
+        <Prepared>2026-12-03T10:37:09</Prepared>
+        <Sender id="BE2"/>
+        <KeyFamilyRef>DSD_EXR</KeyFamilyRef>
+        <KeyFamilyAgency>BE2</KeyFamilyAgency>
+    </Header>
+    <DataSet action="Information">
+        <generic:KeyFamilyRef>DSD_EXR</generic:KeyFamilyRef>
+        <generic:Attributes>
+            <generic:Value concept="UNIT_MULT" value="0"/>
+        </generic:Attributes>
+        <generic:Group type="SiblingGroup">
+            <generic:GroupKey>
+                <generic:Value concept="EXR_CURRENCY" value="USD"/>
+            </generic:GroupKey>
+            <generic:Attributes>
+                <generic:Value concept="TITLE" value="US dollar"/>
+            </generic:Attributes>
+        </generic:Group>
+        <generic:Series>
+            <generic:SeriesKey>
+                <generic:Value concept="FREQ" value="M"/>
+                <generic:Value concept="EXR_CURRENCY" value="USD"/>
+            </generic:SeriesKey>
+            <generic:Attributes>
+                <generic:Value concept="DECIMALS" value="4"/>
+            </generic:Attributes>
+            <generic:Obs>
+                <generic:Time>2025-01</generic:Time>
+                <generic:ObsValue value="1.03"/>
+            </generic:Obs>
+            <generic:Obs>
+                <generic:Time>2025-02</generic:Time>
+            </generic:Obs>
+        </generic:Series>
+        <generic:Series>
+            <generic:SeriesKey>
+                <generic:Value concept="FREQ" value="A"/>
+                <generic:Value concept="EXR_CURRENCY" value="USD"/>
+            </generic:SeriesKey>
+        </generic:Series>
+        <generic:Group type="SiblingGroup">
+            <generic:Attributes>
+                <generic:Value concept="TITLE" value="Swiss franc"/>
+            </generic:Attributes>
+            <generic:Series>
+                <generic:SeriesKey>
+                    <generic:Value concept="FREQ" value="M"/>
+                    <generic:Value concept="EXR_CURRENCY" value="CHF"/>
+                </generic:SeriesKey>
+                <generic:Obs>
+                    <generic:Time>2025-01</generic:Time>
+                    <generic:ObsValue value="0.94"/>
+                </generic:Obs>
+            </generic:Series>
+        </generic:Group>
+    </DataSet>
+</GenericData>
