@@ -105,6 +105,7 @@ def read_sdmx(  # noqa: C901
         # TODO: Add here the Schema download for Datasets, based on structure
         # TODO: Ensure we have changed the signature of the data readers
         if read_format in (
+            Format.DATA_SDMX_ML_2_0_COMPACT,
             Format.DATA_SDMX_ML_2_1_GEN,
             Format.DATA_SDMX_ML_2_1_GENTS,
             Format.DATA_SDMX_ML_2_1_STR,
@@ -231,7 +232,10 @@ def __read_sdmx_ml_data(
     chunks: Iterator[str], read_format: Format, validate: bool
 ) -> Message:
     """Reads an SDMX-ML data message in a single pass."""
-    if read_format in (
+    if read_format == Format.DATA_SDMX_ML_2_0_COMPACT:
+        # SDMX-ML 2.0 Compact Data
+        from pysdmx.io.xml.sdmx20.reader.compact import read_stream
+    elif read_format in (
         Format.DATA_SDMX_ML_2_1_GEN,
         Format.DATA_SDMX_ML_2_1_GENTS,
     ):
