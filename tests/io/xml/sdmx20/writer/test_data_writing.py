@@ -73,6 +73,18 @@ def test_write_compact_dataflow(dataset):
     assert back.structure == "Dataflow=UNICEF:GLOBAL_DATAFLOW(1.0)"
 
 
+def test_write_generic(dataset):
+    out = write_sdmx(dataset, Format.DATA_SDMX_ML_2_0_GEN, header=HEADER)
+    (back,) = read_sdmx(out).data  # the XSD validates the whole message
+    assert back.structure == "DataStructure=UNICEF:DSD_AGGREGATE(~)"
+    assert back.attributes == {"UNICEF_DATA_SOURCE": "UN_IGME"}
+    assert back.data["UNICEF_INDICATOR"].tolist() == (
+        dataset.data["INDICATOR"].tolist()
+    )
+    for column in ("UNIT_MEASURE", "TIME_PERIOD", "OBS_VALUE", "OBS_STATUS"):
+        assert back.data[column].tolist() == dataset.data[column].tolist()
+
+
 def _shared_concept(dataset):
     schema = dataset.structure
     concept = schema.components["INDICATOR"].concept
