@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from pysdmx.errors import Invalid
-from pysdmx.io.reader import read_sdmx
+from pysdmx.io.reader import get_datasets, read_sdmx
 from pysdmx.io.xml.sdmx20.reader.compact import read as read_compact
 from pysdmx.io.xml.sdmx20.reader.generic import read as read_generic
 from pysdmx.model.dataset import ActionType
@@ -101,6 +101,18 @@ def test_read_generic_groups():
     assert ds.data["TITLE"].tolist() == ["US dollar"] * 3 + ["Swiss franc"]
     assert ds.data["OBS_VALUE"].tolist() == ["1.03", "", "", "0.94"]
     assert ds.data["DECIMALS"].tolist() == ["4", "4", "", ""]
+
+
+def test_get_datasets_20():
+    (ds,) = get_datasets(
+        SAMPLES / "unicef_generic.xml", SAMPLES / "unicef_structure.xml"
+    )
+    # 1.10 is the latest version, though not the greatest string
+    assert ds.structure.short_urn == "DataStructure=UNICEF:DSD_AGGREGATE(1.10)"
+    # The values of a concept are named by its component
+    assert "UNICEF_INDICATOR" not in ds.data.columns
+    assert ds.data["INDICATOR"].tolist() == ["CME_MRY0T4"] * 2
+    assert ds.attributes == {"DATA_SOURCE": "UN_IGME"}
 
 
 def test_compact_without_structure_reference():

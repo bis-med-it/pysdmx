@@ -1,0 +1,59 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<mes:Structure xmlns:xml="http://www.w3.org/XML/1998/namespace" xmlns:mes="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:str="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure" xmlns:com="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common">
+  <mes:Header>
+    <mes:ID>IREF1</mes:ID>
+    <mes:Test>false</mes:Test>
+    <mes:Prepared>2026-12-03T10:37:16Z</mes:Prepared>
+    <mes:Sender id="UNICEF"/>
+  </mes:Header>
+  <mes:Structures>
+    <str:DataStructures>
+      <str:DataStructure urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataStructure=UNICEF:DSD_AGGREGATE(1.2)" agencyID="UNICEF" id="DSD_AGGREGATE" isFinal="false" version="1.2">
+        <com:Name xml:lang="en">UNICEF aggregates</com:Name>
+        <str:DataStructureComponents>
+          <str:DimensionList urn="urn:sdmx:org.sdmx.infomodel.datastructure.DimensionDescriptor=UNICEF:DSD_AGGREGATE(1.2).DimensionDescriptor" id="DimensionDescriptor">
+            <str:Dimension urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=UNICEF:DSD_AGGREGATE(1.2).REF_AREA" id="REF_AREA" position="1"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="REF_AREA" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:Dimension urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=UNICEF:DSD_AGGREGATE(1.2).INDICATOR" id="INDICATOR" position="2"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="UNICEF_INDICATOR" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:Dimension urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=UNICEF:DSD_AGGREGATE(1.2).SEX" id="SEX" position="3"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="SEX" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:TimeDimension urn="urn:sdmx:org.sdmx.infomodel.datastructure.TimeDimension=UNICEF:DSD_AGGREGATE(1.2).TIME_PERIOD" id="TIME_PERIOD" position="4"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="TIME_PERIOD" class="Concept"/></str:ConceptIdentity><str:LocalRepresentation><str:TextFormat textType="ObservationalTimePeriod"/></str:LocalRepresentation></str:TimeDimension>
+          </str:DimensionList>
+          <str:Group urn="urn:sdmx:org.sdmx.infomodel.datastructure.GroupDimensionDescriptor=UNICEF:DSD_AGGREGATE(1.2).SIBLING" id="SIBLING">
+            <str:GroupDimension><str:DimensionReference><Ref id="REF_AREA"/></str:DimensionReference></str:GroupDimension>
+            <str:GroupDimension><str:DimensionReference><Ref id="INDICATOR"/></str:DimensionReference></str:GroupDimension>
+          </str:Group>
+          <str:AttributeList urn="urn:sdmx:org.sdmx.infomodel.datastructure.AttributeDescriptor=UNICEF:DSD_AGGREGATE(1.2).AttributeDescriptor" id="AttributeDescriptor">
+            <str:Attribute urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=UNICEF:DSD_AGGREGATE(1.2).DATA_SOURCE" assignmentStatus="Conditional" id="DATA_SOURCE"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="UNICEF_DATA_SOURCE" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:None/></str:AttributeRelationship></str:Attribute>
+            <str:Attribute urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=UNICEF:DSD_AGGREGATE(1.2).OBS_STATUS" assignmentStatus="Conditional" id="OBS_STATUS"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="OBS_STATUS" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:PrimaryMeasure><Ref id="OBS_VALUE"/></str:PrimaryMeasure></str:AttributeRelationship></str:Attribute>
+            <str:Attribute urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=UNICEF:DSD_AGGREGATE(1.2).UNIT_MEASURE" assignmentStatus="Conditional" id="UNIT_MEASURE"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="UNIT_MEASURE" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:Group><Ref id="SIBLING"/></str:Group></str:AttributeRelationship></str:Attribute>
+          </str:AttributeList>
+          <str:MeasureList urn="urn:sdmx:org.sdmx.infomodel.datastructure.MeasureDescriptor=UNICEF:DSD_AGGREGATE(1.2).MeasureDescriptor" id="MeasureDescriptor">
+            <str:PrimaryMeasure urn="urn:sdmx:org.sdmx.infomodel.datastructure.Measure=UNICEF:DSD_AGGREGATE(1.2).OBS_VALUE" id="OBS_VALUE"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="OBS_VALUE" class="Concept"/></str:ConceptIdentity></str:PrimaryMeasure>
+          </str:MeasureList>
+        </str:DataStructureComponents>
+      </str:DataStructure>
+      <str:DataStructure urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataStructure=UNICEF:DSD_AGGREGATE(1.10)" agencyID="UNICEF" id="DSD_AGGREGATE" isFinal="false" version="1.10">
+        <com:Name xml:lang="en">UNICEF aggregates</com:Name>
+        <str:DataStructureComponents>
+          <str:DimensionList urn="urn:sdmx:org.sdmx.infomodel.datastructure.DimensionDescriptor=UNICEF:DSD_AGGREGATE(1.10).DimensionDescriptor" id="DimensionDescriptor">
+            <str:Dimension urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=UNICEF:DSD_AGGREGATE(1.10).REF_AREA" id="REF_AREA" position="1"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="REF_AREA" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:Dimension urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=UNICEF:DSD_AGGREGATE(1.10).INDICATOR" id="INDICATOR" position="2"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="UNICEF_INDICATOR" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:Dimension urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=UNICEF:DSD_AGGREGATE(1.10).SEX" id="SEX" position="3"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="SEX" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:TimeDimension urn="urn:sdmx:org.sdmx.infomodel.datastructure.TimeDimension=UNICEF:DSD_AGGREGATE(1.10).TIME_PERIOD" id="TIME_PERIOD" position="4"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="TIME_PERIOD" class="Concept"/></str:ConceptIdentity><str:LocalRepresentation><str:TextFormat textType="ObservationalTimePeriod"/></str:LocalRepresentation></str:TimeDimension>
+          </str:DimensionList>
+          <str:Group urn="urn:sdmx:org.sdmx.infomodel.datastructure.GroupDimensionDescriptor=UNICEF:DSD_AGGREGATE(1.10).SIBLING" id="SIBLING">
+            <str:GroupDimension><str:DimensionReference><Ref id="REF_AREA"/></str:DimensionReference></str:GroupDimension>
+            <str:GroupDimension><str:DimensionReference><Ref id="INDICATOR"/></str:DimensionReference></str:GroupDimension>
+          </str:Group>
+          <str:AttributeList urn="urn:sdmx:org.sdmx.infomodel.datastructure.AttributeDescriptor=UNICEF:DSD_AGGREGATE(1.10).AttributeDescriptor" id="AttributeDescriptor">
+            <str:Attribute urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=UNICEF:DSD_AGGREGATE(1.10).DATA_SOURCE" assignmentStatus="Conditional" id="DATA_SOURCE"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="UNICEF_DATA_SOURCE" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:None/></str:AttributeRelationship></str:Attribute>
+            <str:Attribute urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=UNICEF:DSD_AGGREGATE(1.10).OBS_STATUS" assignmentStatus="Conditional" id="OBS_STATUS"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="OBS_STATUS" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:PrimaryMeasure><Ref id="OBS_VALUE"/></str:PrimaryMeasure></str:AttributeRelationship></str:Attribute>
+            <str:Attribute urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=UNICEF:DSD_AGGREGATE(1.10).UNIT_MEASURE" assignmentStatus="Conditional" id="UNIT_MEASURE"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="UNIT_MEASURE" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:Group><Ref id="SIBLING"/></str:Group></str:AttributeRelationship></str:Attribute>
+          </str:AttributeList>
+          <str:MeasureList urn="urn:sdmx:org.sdmx.infomodel.datastructure.MeasureDescriptor=UNICEF:DSD_AGGREGATE(1.10).MeasureDescriptor" id="MeasureDescriptor">
+            <str:PrimaryMeasure urn="urn:sdmx:org.sdmx.infomodel.datastructure.Measure=UNICEF:DSD_AGGREGATE(1.10).OBS_VALUE" id="OBS_VALUE"><str:ConceptIdentity><Ref maintainableParentID="CS_UNICEF" package="conceptscheme" maintainableParentVersion="1.0" agencyID="UNICEF" id="OBS_VALUE" class="Concept"/></str:ConceptIdentity></str:PrimaryMeasure>
+          </str:MeasureList>
+        </str:DataStructureComponents>
+      </str:DataStructure>
+    </str:DataStructures>
+  </mes:Structures>
+</mes:Structure>
