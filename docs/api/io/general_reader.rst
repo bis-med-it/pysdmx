@@ -22,6 +22,8 @@ List of formats and versions supported by the general reader:
     - :ref:`SDMX-CSV 2.1 <sdmx_csv_21_reader>`
 
 - :ref:`SDMX-ML<sdmx_ml>`
+    - :ref:`SDMX-ML 2.0 Generic <sdmx_ml_20_gen_reader>`
+    - :ref:`SDMX-ML 2.0 Compact <sdmx_ml_20_compact_reader>`
     - :ref:`SDMX-ML 2.1 Generic <sdmx_ml_21_gen_reader>`
     - :ref:`SDMX-ML 2.1 Generic Time Series <sdmx_ml_21_gents_reader>`
     - :ref:`SDMX-ML 2.1 Structure Specific <sdmx_ml_21_spe_reader>`

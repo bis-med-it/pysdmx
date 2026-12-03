@@ -112,6 +112,22 @@ This is needed when validating the data against the structure, or converting the
 :ref:`see writer tutorial <data-io-writer-tutorial>`). The :ref:`VTL validation <vtl-handling>`
 requires the data to be combined with the structures.
 
+SDMX-ML 2.0 data messages reference their structure without a version, and
+name the values by the concepts of their components
+(:ref:`see SDMX-ML 2.0 <sdmx_ml_20>`). The `get_datasets` function takes the
+latest version of the structure in the structure message, and names the
+columns by the components:
+
+.. code-block:: python
+
+    from pysdmx.io import get_datasets
+
+    # A message of DataStructure=UNICEF:DSD_AGGREGATE(~), whose INDICATOR
+    # dimension has the UNICEF_INDICATOR concept
+    (dataset,) = get_datasets("unicef_data_20.xml", "unicef_structures.xml")
+    dataset.structure.short_urn  # DataStructure=UNICEF:DSD_AGGREGATE(1.10)
+    dataset.data["INDICATOR"]  # named UNICEF_INDICATOR in the message
+
 .. _data-io-writer-tutorial:
 
 Writing
