@@ -1,10 +1,14 @@
 """Helpers of the SDMX-ML 2.0 data readers."""
 
-from typing import Any, Dict, FrozenSet, Optional
+from typing import Any, Dict, FrozenSet, List, Optional
 
+import pandas as pd
 from lxml import etree
 
 from pysdmx.errors import Invalid
+from pysdmx.io.pd import PandasDataset
+from pysdmx.io.xml.__ss_aux_reader import Row, _merge_groups
+from pysdmx.model.dataset import ActionType
 from pysdmx.util import parse_maintainable_urn
 
 TIME_PERIOD = "TIME_PERIOD"
@@ -105,6 +109,32 @@ def structure_20(
         "Missing structure reference",
         "The DataSet does not reference its dataflow or its DSD, "
         "nor does the Header.",
+    )
+
+
+def dataset_20(
+    data: pd.DataFrame,
+    groups: List[Row],
+    structure: Dict[str, Any],
+    attributes: Dict[str, str],
+    dataset_attributes: Dict[str, Any],
+) -> PandasDataset:
+    """Returns the dataset of an SDMX-ML 2.0 DataSet.
+
+    Args:
+        data: The rows of the Series and Obs.
+        groups: The rows of the groups, merged into the data.
+        structure: The structure, as structure_20 gives it.
+        attributes: The attributes of the DataSet, with its action.
+        dataset_attributes: The data set attributes.
+    """
+    if groups:
+        data = _merge_groups(data, groups)
+    return PandasDataset(
+        structure=f"{structure['structure_type']}={structure['unique_id']}",
+        attributes=dataset_attributes,
+        data=data,
+        action=ActionType(attributes.get("action", "Information")),
     )
 
 

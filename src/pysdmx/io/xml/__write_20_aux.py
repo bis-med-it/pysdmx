@@ -30,10 +30,11 @@ from pysdmx.io.xml.__write_data_aux import (
     check_dimension_at_observation,
     stringify_dataset,
 )
-from pysdmx.model import Concept, Organisation, Reference, Schema
+from pysdmx.model import Organisation, Reference, Schema
 from pysdmx.model.message import Header
 from pysdmx.toolkit.pd._data_utils import get_codes
 from pysdmx.util import parse_urn
+from pysdmx.util._model_utils import concept_id
 
 
 class SeriesParts(NamedTuple):
@@ -104,8 +105,7 @@ def concept_names(schema: Schema) -> Dict[str, str]:
     names: Dict[str, str] = {}
     components: Dict[str, str] = {}
     for component in schema.components:
-        concept = component.concept
-        name = concept.id if isinstance(concept, Concept) else concept.item_id
+        name = concept_id(component)
         if name in components:
             raise Invalid(
                 "Shared concept",
@@ -134,8 +134,11 @@ def series_parts(dataset: PandasDataset) -> SeriesParts:
             names[code] for code in codes if (code in attributes) is attribute
         ]
 
+    # A shallow copy is renamed: the dataset keeps its columns
+    data = dataset.data.copy(deep=False)
+    data.columns = [names.get(column, column) for column in data.columns]
     return SeriesParts(
-        data=dataset.data.rename(columns=names),
+        data=data,
         series_codes=rename(series, False),
         series_att_codes=rename(series, True),
         obs_codes=rename(obs, False),
@@ -191,28 +194,50 @@ def dataflow_attributes(dataset: PandasDataset) -> str:
     )
 
 
-def root_20(message: str, namespaces: str, prettyprint: bool) -> str:
-    """Returns the XML declaration and the start of an SDMX-ML 2.0 message.
+def message_20(
+    message: str,
+    namespaces: str,
+    header: Optional[Header],
+    dsd: Optional[Reference],
+    dataset: str,
+    prettyprint: bool,
+    output_path: Optional[Union[str, Path]],
+) -> Optional[str]:
+    """Returns an SDMX-ML 2.0 data message, or writes it to the output path.
 
     Args:
         message: The name of the message element.
         namespaces: The declarations of other namespaces, each followed by
             a space.
+        header: The Header (generated if None).
+        dsd: The DSD of the dataset, if known.
+        dataset: The DataSet element.
         prettyprint: Prettyprint or not.
+        output_path: The path to write the message to, if any.
+
+    Returns:
+        The message if there is no output path, None otherwise.
     """
     nl = "\n" if prettyprint else ""
-    return (
+    outfile = (
         f'<?xml version="1.0" encoding="UTF-8"?>{nl}'
         f'<{ABBR_MSG}:{message} xmlns:{ABBR_MSG}="{SCHEMA_ROOT_20}message" '
         f"{namespaces}"
         'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
         f'xsi:schemaLocation="{SCHEMA_ROOT_20}message '
         'https://registry.sdmx.org/schemas/v2_0/SDMXMessage.xsd">'
+        f"{__header_20(header or Header(), dsd, prettyprint)}"
+        f"{dataset}{nl}</{ABBR_MSG}:{message}>"
     )
+    if not output_path:
+        return outfile
+    with open(output_path, "w", encoding="UTF-8", errors="replace") as f:
+        f.write(outfile)
+    return None
 
 
-def header_20(
-    header: Header, dataset: PandasDataset, prettyprint: bool
+def __header_20(
+    header: Header, dsd: Optional[Reference], prettyprint: bool
 ) -> str:
     """Returns the Header of an SDMX-ML 2.0 data message.
 
@@ -244,7 +269,6 @@ def header_20(
             f"{nl}{child2}</{ABBR_MSG}:{element}>"
         )
 
-    dsd = dsd_reference(dataset)
     action = header.dataset_action
     return (
         f"{nl}{child1}<{ABBR_MSG}:Header>"
@@ -260,14 +284,3 @@ def header_20(
         f"{value('Source', header.source)}"
         f"{nl}{child1}</{ABBR_MSG}:Header>"
     )
-
-
-def output_20(
-    outfile: str, output_path: Optional[Union[str, Path]]
-) -> Optional[str]:
-    """Returns the message, or writes it to the output path, if any."""
-    if not output_path:
-        return outfile
-    with open(output_path, "w", encoding="UTF-8", errors="replace") as f:
-        f.write(outfile)
-    return None

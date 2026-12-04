@@ -21,14 +21,14 @@ if TYPE_CHECKING:  # pragma: no cover
 from pysdmx.errors import Invalid
 from pysdmx.io.format import Format
 from pysdmx.io.input_processor import URL_TIMEOUT, stream_sdmx
-from pysdmx.model import AvailabilityConstraint, Concept, Reference, Schema
+from pysdmx.model import AvailabilityConstraint, Reference, Schema
 from pysdmx.model.__base import MaintainableArtefact
 from pysdmx.model.dataset import Dataset
 from pysdmx.model.message import Message
 from pysdmx.model.metadata import MetadataReport
 from pysdmx.model.submission import SubmissionResult
 from pysdmx.util import parse_short_urn
-from pysdmx.util._model_utils import schema_generator
+from pysdmx.util._model_utils import concept_id, schema_generator
 
 
 def read_sdmx(  # noqa: C901
@@ -349,12 +349,9 @@ def __component_ids(dataset: "PandasDataset", schema: Schema) -> None:
     ids = {component.id for component in schema.components}
     renames = {}
     for component in schema.components:
-        concept = component.concept
-        concept_id = (
-            concept.id if isinstance(concept, Concept) else concept.item_id
-        )
-        if concept_id not in ids:
-            renames[concept_id] = component.id
+        concept = concept_id(component)
+        if concept not in ids:
+            renames[concept] = component.id
     columns = dataset.data.columns
     dataset.data = dataset.data.rename(
         columns={

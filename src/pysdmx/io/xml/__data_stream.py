@@ -115,8 +115,9 @@ class Names(Dict[str, str]):
 
     def attributes(self, element: etree._Element) -> Dict[str, str]:
         """Returns the attributes of an element, by name."""
-        # lxml returns str names and values for a str input
-        items = cast(Sequence[Tuple[str, str]], element.items())
+        # lxml returns str names and values for a str input. The type is a
+        # string, as building the generic type on each call is slow
+        items = cast("Sequence[Tuple[str, str]]", element.items())
         return {self[key]: value for key, value in items}
 
 

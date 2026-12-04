@@ -5,11 +5,14 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, cast
 from lxml import etree
 
 from pysdmx.io.pd import PandasDataset
-from pysdmx.io.xml.__data20_aux import dataset_attributes_20, structure_20
+from pysdmx.io.xml.__data20_aux import (
+    dataset_20,
+    dataset_attributes_20,
+    structure_20,
+)
 from pysdmx.io.xml.__data_stream import Columns, Names, read_data
-from pysdmx.io.xml.__ss_aux_reader import Row, _merge_groups
+from pysdmx.io.xml.__ss_aux_reader import Row
 from pysdmx.io.xml.__tokens import COMPACT, DATASET
-from pysdmx.model.dataset import ActionType
 
 
 def _plain(attributes: Dict[str, str]) -> Row:
@@ -70,16 +73,12 @@ class _CompactDataSet:
         self.__groups.extend(
             _plain(self.__names.attributes(child)) for child in dataset
         )
-        df = self.__rows.frame()
-        if self.__groups:
-            df = _merge_groups(df, self.__groups)
-        structure = self.__structure
-        return PandasDataset(
-            structure=f"{structure['structure_type']}="
-            f"{structure['unique_id']}",
-            attributes=dataset_attributes_20(self.__attributes),
-            data=df,
-            action=ActionType(self.__attributes.get("action", "Information")),
+        return dataset_20(
+            self.__rows.frame(),
+            self.__groups,
+            self.__structure,
+            self.__attributes,
+            dataset_attributes_20(self.__attributes),
         )
 
 

@@ -8,9 +8,7 @@ from pysdmx.io.xml.__parse_xml import SCHEMA_ROOT_20
 from pysdmx.io.xml.__write_20_aux import (
     dataflow_attributes,
     dsd_reference,
-    header_20,
-    output_20,
-    root_20,
+    message_20,
     series_parts,
     single_dataset,
 )
@@ -55,7 +53,6 @@ def write(
             not match its Schema, or if two components share a concept.
     """
     dataset = single_dataset(datasets, dimension_at_observation)
-    header = header if header is not None else Header()
     parts = series_parts(dataset)
     nl = "\n" if prettyprint else ""
     child1 = "\t" if prettyprint else ""
@@ -87,15 +84,19 @@ def write(
         prettyprint,
         sdmx_20=True,
     )
-    namespace = f'xmlns:{ABBR_GEN}="{SCHEMA_ROOT_20}generic" '
-    outfile = (
-        f"{root_20(MESSAGE, namespace, prettyprint)}"
-        f"{header_20(header, dataset, prettyprint)}"
+    element = (
         f"{nl}{child1}<{ABBR_MSG}:DataSet {dataflow_attributes(dataset)}"
         f'action="{dataset.action.value}">{nl}'
         f"{child2}<{ABBR_GEN}:KeyFamilyRef>{__escape_xml_text(key_family)}"
         f"</{ABBR_GEN}:KeyFamilyRef>{nl}"
-        f"{attributes}{groups}{series}"
-        f"{child1}</{ABBR_MSG}:DataSet>{nl}</{ABBR_MSG}:{MESSAGE}>"
+        f"{attributes}{groups}{series}{child1}</{ABBR_MSG}:DataSet>"
     )
-    return output_20(outfile, output_path)
+    return message_20(
+        MESSAGE,
+        f'xmlns:{ABBR_GEN}="{SCHEMA_ROOT_20}generic" ',
+        header,
+        dsd,
+        element,
+        prettyprint,
+        output_path,
+    )

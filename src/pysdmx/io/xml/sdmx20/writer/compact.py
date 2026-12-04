@@ -6,17 +6,12 @@ from typing import Dict, Optional, Sequence, Union
 from pysdmx.io.pd import PandasDataset
 from pysdmx.io.xml.__write_20_aux import (
     dataflow_attributes,
-    header_20,
-    output_20,
-    root_20,
+    dsd_reference,
+    message_20,
     series_parts,
     single_dataset,
 )
-from pysdmx.io.xml.__write_aux import (
-    ABBR_MSG,
-    __escape_xml_attribute,
-    __structure_urn,
-)
+from pysdmx.io.xml.__write_aux import __escape_xml_attribute, __structure_urn
 from pysdmx.io.xml.__write_structure_specific_aux import (
     __group_processing,
     __series_processing,
@@ -57,7 +52,6 @@ def write(
             not match its Schema, or if two components share a concept.
     """
     dataset = single_dataset(datasets, dimension_at_observation)
-    header = header if header is not None else Header()
     parts = series_parts(dataset)
     nl = "\n" if prettyprint else ""
     child1 = "\t" if prettyprint else ""
@@ -80,13 +74,18 @@ def write(
     )
     # The default namespace puts the Series, Obs and groups in the
     # namespace of the structure
-    outfile = (
-        f"{root_20(MESSAGE, '', prettyprint)}"
-        f"{header_20(header, dataset, prettyprint)}"
+    element = (
         f'{nl}{child1}<DataSet xmlns="{urn}:compact" '
         f"{dataflow_attributes(dataset)}"
         f'action="{dataset.action.value}" {attributes}>{nl}'
-        f"{groups}{series}"
-        f"{child1}</DataSet>{nl}</{ABBR_MSG}:{MESSAGE}>"
+        f"{groups}{series}{child1}</DataSet>"
     )
-    return output_20(outfile, output_path)
+    return message_20(
+        MESSAGE,
+        "",
+        header,
+        dsd_reference(dataset),
+        element,
+        prettyprint,
+        output_path,
+    )

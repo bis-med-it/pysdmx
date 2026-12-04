@@ -1,12 +1,19 @@
 from pysdmx.errors import Invalid, NotFound
-from pysdmx.model import Reference
+from pysdmx.model import Concept, Reference
 from pysdmx.model.dataflow import (
+    Component,
     Dataflow,
     DataStructureDefinition,
     Schema,
 )
 from pysdmx.model.message import Message
 from pysdmx.util import parse_urn
+
+
+def concept_id(component: Component) -> str:
+    """Returns the id of the concept of a component."""
+    concept = component.concept
+    return concept.id if isinstance(concept, Concept) else concept.item_id
 
 
 def _resolve_dsd(
