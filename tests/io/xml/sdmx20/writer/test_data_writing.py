@@ -18,10 +18,6 @@ HEADER = Header(
     sender=Organisation(id="UNICEF", name="UNICEF"),
     receiver=[Organisation(id="guest")],
 )
-DSD_URN = (
-    "urn:sdmx:org.sdmx.infomodel.datastructure.DataStructure="
-    "UNICEF:DSD_AGGREGATE(1.10)"
-)
 
 
 @pytest.fixture
@@ -58,19 +54,20 @@ def test_write_compact(dataset, tmp_path):
         assert back.data[column].tolist() == dataset.data[column].tolist()
 
 
-def test_write_compact_dataflow(dataset):
-    dataset.structure = replace(
-        dataset.structure,
-        context="dataflow",
-        id="GLOBAL_DATAFLOW",
-        version="1.0",
-        artefacts=[DSD_URN],
+def test_write_generic_dataflow():
+    data = (READER / "unicef_generic.xml").read_text(encoding="utf-8")
+    data = data.replace(
+        "<message:DataSet>",
+        '<message:DataSet dataflowAgencyID="UNICEF" '
+        'dataflowID="GLOBAL_DATAFLOW">',
     )
-    out = write_sdmx(dataset, Format.DATA_SDMX_ML_2_0_COMPACT, header=HEADER)
+    (dataset,) = get_datasets(data, READER / "unicef_structure.xml")
+    out = write_sdmx(dataset, Format.DATA_SDMX_ML_2_0_GEN, header=HEADER)
     assert 'dataflowAgencyID="UNICEF" dataflowID="GLOBAL_DATAFLOW"' in out
     assert "<mes:KeyFamilyRef>DSD_AGGREGATE</mes:KeyFamilyRef>" in out
+    assert "<gen:KeyFamilyRef>DSD_AGGREGATE</gen:KeyFamilyRef>" in out
     (back,) = read_sdmx(out).data
-    assert back.structure == "Dataflow=UNICEF:GLOBAL_DATAFLOW(1.0)"
+    assert back.structure == "Dataflow=UNICEF:GLOBAL_DATAFLOW(~)"
 
 
 def test_write_generic(dataset):

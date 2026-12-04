@@ -160,7 +160,7 @@ def dsd_reference(dataset: PandasDataset) -> Optional[Reference]:
     """Returns the DSD of a dataset, if its Schema gives it.
 
     A Schema of a dataflow or a provision agreement gives its DSD when its
-    artefacts have the URN of the DSD (as the schemas of the FMR).
+    artefacts have the URN of the DSD, as those of get_datasets and the FMR.
     """
     schema = cast(Schema, dataset.structure)
     if schema.context == "datastructure":

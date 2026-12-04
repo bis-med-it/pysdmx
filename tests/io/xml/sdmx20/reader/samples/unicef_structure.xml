@@ -7,6 +7,12 @@
     <mes:Sender id="UNICEF"/>
   </mes:Header>
   <mes:Structures>
+    <str:Dataflows>
+      <str:Dataflow urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=UNICEF:GLOBAL_DATAFLOW(1.0)" agencyID="UNICEF" id="GLOBAL_DATAFLOW" isFinal="false" version="1.0">
+        <com:Name xml:lang="en">UNICEF global dataflow</com:Name>
+        <str:Structure><Ref agencyID="UNICEF" id="DSD_AGGREGATE" version="1.10" class="DataStructure" package="datastructure"/></str:Structure>
+      </str:Dataflow>
+    </str:Dataflows>
     <str:DataStructures>
       <str:DataStructure urn="urn:sdmx:org.sdmx.infomodel.datastructure.DataStructure=UNICEF:DSD_AGGREGATE(1.2)" agencyID="UNICEF" id="DSD_AGGREGATE" isFinal="false" version="1.2">
         <com:Name xml:lang="en">UNICEF aggregates</com:Name>

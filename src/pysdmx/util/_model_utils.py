@@ -44,7 +44,11 @@ def _build_schema(
     dataset_ref: Reference,
     dsd: DataStructureDefinition,
 ) -> Schema:
-    """Build a Schema from a resolved DSD."""
+    """Build a Schema from a resolved DSD.
+
+    Its artefacts start with the URN of the DSD, as those of the FMR.
+    """
+    schema = dsd.to_schema()
     return Schema(
         context=context,  # type: ignore[arg-type]
         id=dataset_ref.id,
@@ -52,7 +56,10 @@ def _build_schema(
         agency=dataset_ref.agency,
         groups=dsd.groups,
         components=dsd.components,
-        artefacts=dsd.to_schema().artefacts,
+        artefacts=[
+            f"urn:sdmx:org.sdmx.infomodel.datastructure.{schema.short_urn}",
+            *schema.artefacts,
+        ],
     )
 
 
