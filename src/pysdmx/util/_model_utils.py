@@ -1,12 +1,19 @@
 from pysdmx.errors import Invalid, NotFound
-from pysdmx.model import Reference
+from pysdmx.model import Concept, Reference
 from pysdmx.model.dataflow import (
+    Component,
     Dataflow,
     DataStructureDefinition,
     Schema,
 )
 from pysdmx.model.message import Message
 from pysdmx.util import parse_urn
+
+
+def concept_id(component: Component) -> str:
+    """Returns the id of the concept of a component."""
+    concept = component.concept
+    return concept.id if isinstance(concept, Concept) else concept.item_id
 
 
 def _resolve_dsd(
@@ -44,7 +51,11 @@ def _build_schema(
     dataset_ref: Reference,
     dsd: DataStructureDefinition,
 ) -> Schema:
-    """Build a Schema from a resolved DSD."""
+    """Build a Schema from a resolved DSD.
+
+    Its artefacts start with the URN of the DSD, as those of the FMR.
+    """
+    schema = dsd.to_schema()
     return Schema(
         context=context,  # type: ignore[arg-type]
         id=dataset_ref.id,
@@ -52,7 +63,10 @@ def _build_schema(
         agency=dataset_ref.agency,
         groups=dsd.groups,
         components=dsd.components,
-        artefacts=dsd.to_schema().artefacts,
+        artefacts=[
+            f"urn:sdmx:org.sdmx.infomodel.datastructure.{schema.short_urn}",
+            *schema.artefacts,
+        ],
     )
 
 

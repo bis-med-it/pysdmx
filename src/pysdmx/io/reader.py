@@ -1,6 +1,7 @@
 """SDMX All formats reader module."""
 
 import contextlib
+import re
 from io import BytesIO
 from pathlib import Path
 from typing import (
@@ -20,14 +21,14 @@ if TYPE_CHECKING:  # pragma: no cover
 from pysdmx.errors import Invalid
 from pysdmx.io.format import Format
 from pysdmx.io.input_processor import URL_TIMEOUT, stream_sdmx
-from pysdmx.model import AvailabilityConstraint, Schema
+from pysdmx.model import AvailabilityConstraint, Reference, Schema
 from pysdmx.model.__base import MaintainableArtefact
 from pysdmx.model.dataset import Dataset
 from pysdmx.model.message import Message
 from pysdmx.model.metadata import MetadataReport
 from pysdmx.model.submission import SubmissionResult
 from pysdmx.util import parse_short_urn
-from pysdmx.util._model_utils import schema_generator
+from pysdmx.util._model_utils import concept_id, schema_generator
 
 
 def read_sdmx(  # noqa: C901
@@ -105,6 +106,8 @@ def read_sdmx(  # noqa: C901
         # TODO: Add here the Schema download for Datasets, based on structure
         # TODO: Ensure we have changed the signature of the data readers
         if read_format in (
+            Format.DATA_SDMX_ML_2_0_GEN,
+            Format.DATA_SDMX_ML_2_0_COMPACT,
             Format.DATA_SDMX_ML_2_1_GEN,
             Format.DATA_SDMX_ML_2_1_GENTS,
             Format.DATA_SDMX_ML_2_1_STR,
@@ -231,7 +234,13 @@ def __read_sdmx_ml_data(
     chunks: Iterator[str], read_format: Format, validate: bool
 ) -> Message:
     """Reads an SDMX-ML data message in a single pass."""
-    if read_format in (
+    if read_format == Format.DATA_SDMX_ML_2_0_GEN:
+        # SDMX-ML 2.0 Generic Data
+        from pysdmx.io.xml.sdmx20.reader.generic import read_stream
+    elif read_format == Format.DATA_SDMX_ML_2_0_COMPACT:
+        # SDMX-ML 2.0 Compact Data
+        from pysdmx.io.xml.sdmx20.reader.compact import read_stream
+    elif read_format in (
         Format.DATA_SDMX_ML_2_1_GEN,
         Format.DATA_SDMX_ML_2_1_GENTS,
     ):
@@ -301,6 +310,65 @@ def __manage_dataset_level_attributes(dataset: Dataset) -> None:
     dataset.attributes = attached_attributes
 
 
+def __latest(reference: Reference, structure_msg: Message) -> Reference:
+    """Resolves a reference to the latest version (``~``) of a structure.
+
+    The latest version is the one whose numbers are the highest (1.10 is
+    later than 1.2). A reference to a version, or to a structure not in
+    the message, is returned as is.
+    """
+    if reference.version != "~":
+        return reference
+    prefix = f"{reference.sdmx_type}={reference.agency}:{reference.id}("
+    versions = [
+        structure.short_urn[len(prefix) : -1]
+        for structure in structure_msg.structures or ()
+        if structure.short_urn.startswith(prefix)
+    ]
+    latest = max(
+        versions,
+        key=lambda version: [int(n) for n in re.findall(r"\d+", version)],
+        default=reference.version,
+    )
+    return Reference(
+        sdmx_type=reference.sdmx_type,
+        agency=reference.agency,
+        id=reference.id,
+        version=latest,
+    )
+
+
+def __component_ids(dataset: "PandasDataset", schema: Schema) -> None:
+    """Names by the component id the columns named by the concept id.
+
+    SDMX-ML 2.0 names the values by the concept of their component. A
+    column, or a data set attribute, named by the concept of a component
+    is renamed to the component id, unless the concept id is the id of a
+    component too, or the component id is already used.
+    """
+    ids = {component.id for component in schema.components}
+    renames = {}
+    for component in schema.components:
+        concept = concept_id(component)
+        if concept not in ids:
+            renames[concept] = component.id
+    columns = dataset.data.columns
+    dataset.data = dataset.data.rename(
+        columns={
+            old: new for old, new in renames.items() if new not in columns
+        }
+    )
+    attributes = dataset.attributes
+    dataset.attributes = {
+        (
+            renames[name]
+            if name in renames and renames[name] not in attributes
+            else name
+        ): value
+        for name, value in attributes.items()
+    }
+
+
 def __assign_structure_to_dataset(
     datasets: Sequence[Dataset], structure_msg: Message
 ) -> None:
@@ -310,8 +378,10 @@ def __assign_structure_to_dataset(
             if isinstance(dataset.structure, Schema)
             else dataset.structure
         )
-        dataset_ref = parse_short_urn(short_urn)
-        dataset.structure = schema_generator(structure_msg, dataset_ref)
+        dataset_ref = __latest(parse_short_urn(short_urn), structure_msg)
+        schema = schema_generator(structure_msg, dataset_ref)
+        dataset.structure = schema
+        __component_ids(cast("PandasDataset", dataset), schema)
         __manage_dataset_level_attributes(dataset)
 
 

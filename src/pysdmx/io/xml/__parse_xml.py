@@ -5,6 +5,23 @@ import xmltodict
 from pysdmx.__extras_check import __check_xml_extra
 from pysdmx.io.xml.doc_validation import validate_doc
 
+# The SDMX-ML 2.0 namespaces are in mixed case
+SCHEMA_ROOT_20 = "http://www.SDMX.org/resources/SDMXML/schemas/v2_0/"
+NAMESPACES_20 = {
+    SCHEMA_ROOT_20 + "message": None,
+    SCHEMA_ROOT_20 + "common": None,
+    SCHEMA_ROOT_20 + "compact": None,
+    SCHEMA_ROOT_20 + "generic": None,
+    "http://www.w3.org/2001/XMLSchema-instance": "xsi",
+    "http://www.w3.org/XML/1998/namespace": None,
+}
+
+XML_OPTIONS_20 = {
+    "process_namespaces": True,
+    "namespaces": NAMESPACES_20,
+    "dict_constructor": dict,
+    "attr_prefix": "",
+}
 SCHEMA_ROOT = "http://www.sdmx.org/resources/sdmxml/schemas/v2_1/"
 NAMESPACES_21 = {
     SCHEMA_ROOT + "message": None,

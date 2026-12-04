@@ -13,6 +13,7 @@ from pysdmx.io.xml.__write_aux import (
     ABBR_MSG,
     ALL_DIM,
     __escape_xml_attribute,
+    __escape_xml_text,
     __write_header,
     create_namespaces,
     get_end_message,
@@ -32,10 +33,11 @@ from pysdmx.toolkit.pd._data_utils import get_codes
 from pysdmx.util import parse_short_urn
 
 
-def __value(id: str, value: str) -> str:
-    """Write a value tag."""
+def __value(id: str, value: str, sdmx_20: bool = False) -> str:
+    """Write a value tag (SDMX-ML 2.0 names its concept, not its id)."""
     value = __escape_xml_attribute(str(value))
-    return f'<{ABBR_GEN}:Value id="{id}" value="{value}"/>'
+    name = "concept" if sdmx_20 else "id"
+    return f'<{ABBR_GEN}:Value {name}="{id}" value="{value}"/>'
 
 
 def __generate_obs_structure(
@@ -275,6 +277,7 @@ def __group_processing(
     data: pd.DataFrame,
     group_codes: List[Dict[str, Any]],
     prettyprint: bool = True,
+    sdmx_20: bool = False,
 ) -> str:
     def __format_group_str(
         data_info: Dict[Any, Any],
@@ -291,14 +294,14 @@ def __group_processing(
         # GroupKey block
         out_element += f"{child2}\t<{ABBR_GEN}:GroupKey>{nl}"
         for dim in dimensions:
-            out_element += f"{child2}\t\t{__value(dim, data_info[dim])}{nl}"
+            value = __value(dim, data_info[dim], sdmx_20)
+            out_element += f"{child2}\t\t{value}{nl}"
         out_element += f"{child2}\t</{ABBR_GEN}:GroupKey>{nl}"
 
         # Attributes block
         out_element += f"{child2}\t<{ABBR_GEN}:Attributes>{nl}"
-        out_element += (
-            f"{child2}\t\t{__value(attribute, data_info[attribute])}{nl}"
-        )
+        value = __value(attribute, data_info[attribute], sdmx_20)
+        out_element += f"{child2}\t\t{value}{nl}"
         out_element += f"{child2}\t</{ABBR_GEN}:Attributes>{nl}"
 
         out_element += f"{child2}</{ABBR_GEN}:Group>{nl}"
@@ -337,6 +340,7 @@ def __series_processing(
     obs_codes: List[str],
     obs_att_codes: List[str],
     prettyprint: bool = True,
+    sdmx_20: bool = False,
 ) -> str:
     """Format one <gen:Series> per dimension key, deriving series attrs.
 
@@ -364,6 +368,7 @@ def __series_processing(
                 obs_codes=obs_codes,
                 obs_att_codes=obs_att_codes,
                 prettyprint=prettyprint,
+                sdmx_20=sdmx_20,
             )
         )
     return "".join(out_list)
@@ -376,6 +381,7 @@ def __format_ser_str(
     obs_codes: List[str],
     obs_att_codes: List[str],
     prettyprint: bool,
+    sdmx_20: bool = False,
 ) -> str:
     child2 = "\t\t" if prettyprint else ""
     child3 = "\t\t\t" if prettyprint else ""
@@ -389,7 +395,7 @@ def __format_ser_str(
     out_element += f"{child3}<{ABBR_GEN}:SeriesKey>{nl}"
     for k, v in data_info.items():
         if k in series_codes:
-            out_element += f"{child4}{__value(k, v)}{nl}"
+            out_element += f"{child4}{__value(k, v, sdmx_20)}{nl}"
     out_element += f"{child3}</{ABBR_GEN}:SeriesKey>{nl}"
 
     # Series Attributes writing (values already transformed)
@@ -397,7 +403,7 @@ def __format_ser_str(
         att_content = ""
         for k, v in data_info.items():
             if k in series_att_codes and not _should_skip_xml_value(v):
-                att_content += f"{child4}{__value(k, v)}{nl}"
+                att_content += f"{child4}{__value(k, v, sdmx_20)}{nl}"
         if att_content:
             out_element += f"{child3}<{ABBR_GEN}:Attributes>{nl}"
             out_element += att_content
@@ -412,10 +418,7 @@ def __format_ser_str(
         out_element += f"{child3}<{ABBR_GEN}:Obs>{nl}"
 
         # Obs Dimension writing
-        obs_dim_val = __escape_xml_attribute(str(obs_dim_val))
-        out_element += (
-            f'{child4}<{ABBR_GEN}:ObsDimension value="{obs_dim_val}"/>{nl}'
-        )
+        out_element += __format_obs_dimension(obs_dim_val, child4, nl, sdmx_20)
         # Obs Value writing (already transformed)
         obs_value_id = obs_codes[1]
         obs_val = obs[obs_value_id]
@@ -427,7 +430,7 @@ def __format_ser_str(
 
         # Obs Attributes writing
         out_element += __format_obs_attributes(
-            obs, obs_att_codes, child4, child5, nl
+            obs, obs_att_codes, child4, child5, nl, sdmx_20
         )
         out_element += f"{child3}</{ABBR_GEN}:Obs>{nl}"
 
@@ -436,12 +439,24 @@ def __format_ser_str(
     return out_element
 
 
+def __format_obs_dimension(
+    value: Any, indent: str, nl: str, sdmx_20: bool
+) -> str:
+    """Formats the dimension at observation (SDMX-ML 2.0 gives the Time)."""
+    if sdmx_20:
+        time = __escape_xml_text(str(value))
+        return f"{indent}<{ABBR_GEN}:Time>{time}</{ABBR_GEN}:Time>{nl}"
+    value = __escape_xml_attribute(str(value))
+    return f'{indent}<{ABBR_GEN}:ObsDimension value="{value}"/>{nl}'
+
+
 def __format_obs_attributes(
     obs: Dict[str, Any],
     obs_att_codes: List[str],
     child4: str,
     child5: str,
     nl: str,
+    sdmx_20: bool = False,
 ) -> str:
     if len(obs_att_codes) == 0:
         return ""
@@ -449,7 +464,7 @@ def __format_obs_attributes(
     obs_att_content = ""
     for k, v in obs.items():
         if k in obs_att_codes and not _should_skip_xml_value(v):
-            obs_att_content += f"{child5}{__value(k, v)}{nl}"
+            obs_att_content += f"{child5}{__value(k, v, sdmx_20)}{nl}"
 
     if not obs_att_content:
         return ""

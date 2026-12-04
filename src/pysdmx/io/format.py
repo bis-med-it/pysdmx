@@ -6,7 +6,7 @@ _BASE = "application/vnd.sdmx."
 
 
 class Format(Enum):
-    """The list of SDMX formats since version 2.1."""
+    """The list of SDMX formats since version 2.0."""
 
     DATA_SDMX_CSV_1_0_0 = f"{_BASE}data+csv;version=1.0.0"
     DATA_SDMX_CSV_2_0_0 = f"{_BASE}data+csv;version=2.0.0"
@@ -14,6 +14,10 @@ class Format(Enum):
     DATA_SDMX_JSON_1_0_0 = f"{_BASE}data+json;version=1.0.0"
     DATA_SDMX_JSON_2_0_0 = f"{_BASE}data+json;version=2.0.0"
     DATA_SDMX_JSON_2_1_0 = f"{_BASE}data+json;version=2.1.0"
+    DATA_SDMX_ML_2_0_GEN = f"{_BASE}genericdata+xml;version=2.0"
+    DATA_SDMX_ML_2_0_COMPACT = f"{_BASE}compactdata+xml;version=2.0"
+    # The same Compact format, under the name BIS, UNICEF and INSEE use
+    DATA_SDMX_ML_2_0_STR = f"{_BASE}structurespecificdata+xml;version=2.0"
     DATA_SDMX_ML_2_1_GEN = f"{_BASE}genericdata+xml;version=2.1"
     DATA_SDMX_ML_2_1_STR = f"{_BASE}structurespecificdata+xml;version=2.1"
     DATA_SDMX_ML_2_1_GENTS = f"{_BASE}generictimeseriesdata+xml;version=2.1"
@@ -66,6 +70,9 @@ class DataFormat(Enum):
     SDMX_CSV_2_1_0 = Format.DATA_SDMX_CSV_2_1_0.value
     SDMX_JSON_1_0_0 = Format.DATA_SDMX_JSON_1_0_0.value
     SDMX_JSON_2_0_0 = Format.DATA_SDMX_JSON_2_0_0.value
+    SDMX_ML_2_0_GEN = Format.DATA_SDMX_ML_2_0_GEN.value
+    SDMX_ML_2_0_COMPACT = Format.DATA_SDMX_ML_2_0_COMPACT.value
+    SDMX_ML_2_0_STR = Format.DATA_SDMX_ML_2_0_STR.value
     SDMX_ML_2_1_GEN = Format.DATA_SDMX_ML_2_1_GEN.value
     SDMX_ML_2_1_GENTS = Format.DATA_SDMX_ML_2_1_GENTS.value
     SDMX_ML_2_1_STR = Format.DATA_SDMX_ML_2_1_STR.value

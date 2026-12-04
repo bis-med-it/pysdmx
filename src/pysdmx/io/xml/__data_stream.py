@@ -33,9 +33,11 @@ from pysdmx.io.input_processor import head_and_rest
 from pysdmx.io.pd import PandasDataset
 from pysdmx.io.xml.__data_aux import __extract_structure as extract_structure
 from pysdmx.io.xml.__parse_xml import (
+    NAMESPACES_20,
     NAMESPACES_21,
     NAMESPACES_30,
     NAMESPACES_31,
+    XML_OPTIONS_20,
     XML_OPTIONS_21,
     XML_OPTIONS_30,
     XML_OPTIONS_31,
@@ -62,8 +64,14 @@ VALIDATION_FEED_CHARS = 1024
 FEED_CHARS = 65536
 TAGS = ("{*}Header", "{*}DataSet", "{*}Series", "{*}Obs", "{*}Group")
 
-NAMESPACES = {"2.1": NAMESPACES_21, "3.0": NAMESPACES_30, "3.1": NAMESPACES_31}
+NAMESPACES = {
+    "2.0": NAMESPACES_20,
+    "2.1": NAMESPACES_21,
+    "3.0": NAMESPACES_30,
+    "3.1": NAMESPACES_31,
+}
 XML_OPTIONS: Dict[str, Dict[str, Any]] = {
+    "2.0": XML_OPTIONS_20,
     "2.1": XML_OPTIONS_21,
     "3.0": XML_OPTIONS_30,
     "3.1": XML_OPTIONS_31,
@@ -79,29 +87,37 @@ class Names(Dict[str, str]):
     looked up at C speed.
     """
 
-    def __init__(self, namespaces: Dict[str, Optional[str]]) -> None:
+    def __init__(
+        self, namespaces: Dict[str, Optional[str]], drop_unknown: bool = False
+    ) -> None:
         """Maps the names with the namespaces of an SDMX-ML version.
 
         Args:
             namespaces: The prefix of each namespace, None to drop it.
+            drop_unknown: Whether to drop the namespaces not in the map,
+                instead of prefixing the name with them (in SDMX-ML 2.0,
+                the Series, Obs and Group are in the namespace of the DSD).
         """
         super().__init__()
         self.__namespaces = namespaces
+        self.__drop_unknown = drop_unknown
 
     def __missing__(self, clark: str) -> str:
         """Maps a name not seen yet."""
         name = clark
         if clark.startswith("{"):
             uri, local = clark[1:].split("}", 1)
-            prefix = self.__namespaces.get(uri, uri)
+            default = None if self.__drop_unknown else uri
+            prefix = self.__namespaces.get(uri, default)
             name = f"{prefix}:{local}" if prefix else local
         self[clark] = name
         return name
 
     def attributes(self, element: etree._Element) -> Dict[str, str]:
         """Returns the attributes of an element, by name."""
-        # lxml returns str names and values for a str input
-        items = cast(Sequence[Tuple[str, str]], element.items())
+        # lxml returns str names and values for a str input. The type is a
+        # string, as building the generic type on each call is slow
+        items = cast("Sequence[Tuple[str, str]]", element.items())
         return {self[key]: value for key, value in items}
 
 
@@ -197,6 +213,12 @@ class DataSetReader(Protocol):
 DataSetReaderFactory = Callable[
     [Dict[str, str], Dict[str, Any], Names], DataSetReader
 ]
+# Works out the structure of a DataSet, from the Header, the DataSet and
+# its attributes, for messages whose Header has no Structure (SDMX-ML 2.0)
+StructureResolver = Callable[
+    [Optional[Dict[str, Any]], etree._Element, Dict[str, str]],
+    Dict[str, Any],
+]
 
 
 class _MessageReader:
@@ -209,12 +231,14 @@ class _MessageReader:
         messages: Tuple[str, ...],
         wrong_message: str,
         reader: DataSetReaderFactory,
+        structure: Optional[StructureResolver],
     ) -> None:
         self.__names = names
         self.__options = options
         self.__messages = messages
         self.__wrong_message = wrong_message
         self.__reader = reader
+        self.__structure = structure
         self.__message: Dict[str, Any] = {}
         self.__header: Optional[Dict[str, Any]] = None
         self.__structures: Optional[Dict[str, Any]] = None
@@ -286,7 +310,8 @@ class _MessageReader:
             raise Invalid(self.__wrong_message)
         if parent is None:
             # The end of the root, as its start was the first event
-            self.__structure_info()
+            if self.__structure is None:
+                self.__structure_info()
         elif parent.getparent() is None:
             self.__root_child(event, element, parent)
 
@@ -339,17 +364,21 @@ class _MessageReader:
         return True
 
     def __start_dataset(self, element: etree._Element) -> None:
-        structures = self.__structure_info()
         attributes = self.__names.attributes(element)
-        reference = attributes[STR_REF]
-        if reference not in structures:
-            raise Invalid(
-                f"Dataset Structure Reference {reference} "
-                f"not found in the Header"
+        if self.__structure is not None:
+            structure = self.__structure(
+                self.__message.get(HEADER), element, attributes
             )
-        self.__current = self.__reader(
-            attributes, structures[reference], self.__names
-        )
+        else:
+            structures = self.__structure_info()
+            reference = attributes[STR_REF]
+            if reference not in structures:
+                raise Invalid(
+                    f"Dataset Structure Reference {reference} "
+                    f"not found in the Header"
+                )
+            structure = structures[reference]
+        self.__current = self.__reader(attributes, structure, self.__names)
 
     def __structure_info(self) -> Dict[str, Any]:
         if self.__structures is None:
@@ -412,6 +441,7 @@ def read_data(
     messages: Tuple[str, ...],
     wrong_message: str,
     reader: DataSetReaderFactory,
+    structure: Optional[StructureResolver] = None,
 ) -> Tuple[Optional[Dict[str, Any]], List[PandasDataset]]:
     """Reads an SDMX-ML data message in a single pass.
 
@@ -422,7 +452,9 @@ def read_data(
         messages: The names of the expected message elements.
         wrong_message: The error when the message is of another type.
         reader: Creates the reader of a DataSet, from its attributes, its
-            structure in the Header and the names.
+            structure and the names.
+        structure: Works out the structure of each DataSet. Without it,
+            the structure is the one the DataSet references in the Header.
 
     Returns:
         The Header, as xmltodict parses it, if it is the first element of
@@ -435,11 +467,12 @@ def read_data(
     head, rest = head_and_rest(iter(chunks))
     version = sdmx_ml_version(head)
     message = _MessageReader(
-        Names(NAMESPACES[version]),
+        Names(NAMESPACES[version], drop_unknown=version == "2.0"),
         XML_OPTIONS[version],
         messages,
         wrong_message,
         reader,
+        structure,
     )
     # Entities: lxml resolves internal ones only, as in validate_doc
     parser = etree.XMLPullParser(
