@@ -37,7 +37,8 @@ is read and written as Compact. Compared with SDMX-ML 2.1:
 - A message holds a single dataset of time series: the dimension at the
   observation level is always ``TIME_PERIOD``.
 - The structure of a dataset is the first available of: the URN that is
-  the namespace of a Compact DataSet, the ``dataflowAgencyID`` and
+  the namespace of a Compact DataSet, if it has a version (a ``KeyFamily``
+  is a DataStructure), the ``dataflowAgencyID`` and
   ``dataflowID`` attributes of the DataSet, the ``KeyFamilyAgency`` and
   ``KeyFamilyRef`` of the Header, and the ``DataSetAgency`` and
   ``DataSetID`` of the Header. The last three have no version, so the

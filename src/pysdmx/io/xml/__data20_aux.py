@@ -45,6 +45,25 @@ def __info(
     }
 
 
+def __namespace_info(dataset: etree._Element) -> Optional[Dict[str, Any]]:
+    """Returns the structure whose URN is the namespace of the DataSet."""
+    namespace = etree.QName(dataset).namespace or ""
+    if not namespace.startswith("urn:sdmx:"):
+        return None
+    try:
+        # Without the suffix (":compact", ":ObsLevelDim:TIME_PERIOD")
+        reference = parse_maintainable_urn(namespace.partition(")")[0] + ")")
+    except Invalid:
+        return None  # e.g. KeyFamily=ESTAT:DSD_X:compact, without a version
+    # KeyFamily is the SDMX 2.0 name of a DataStructure
+    structure_type = reference.sdmx_type
+    if structure_type == "KeyFamily":
+        structure_type = "DataStructure"
+    return __info(
+        structure_type, reference.agency, reference.id, reference.version
+    )
+
+
 def structure_20(
     header: Optional[Dict[str, Any]],
     dataset: etree._Element,
@@ -55,7 +74,8 @@ def structure_20(
     It takes the first available of: the URN that is the namespace of the
     DataSet (Compact), the dataflow in the attributes of the DataSet, the
     KeyFamily in the Header, and the DataSet in the Header. The last three
-    give no version, so they reference the latest one (``~``).
+    give no version, so they reference the latest one (``~``). A namespace
+    that is not a URN with a version is skipped.
 
     Args:
         header: The Header, as xmltodict parses it.
@@ -68,17 +88,9 @@ def structure_20(
     Raises:
         Invalid: If nothing references the structure.
     """
-    namespace = etree.QName(dataset).namespace or ""
-    if namespace.startswith("urn:sdmx:"):
-        # Without the suffix (":compact", ":ObsLevelDim:TIME_PERIOD")
-        urn = namespace.partition(")")[0] + ")"
-        reference = parse_maintainable_urn(urn)
-        return __info(
-            reference.sdmx_type,
-            reference.agency,
-            reference.id,
-            reference.version,
-        )
+    info = __namespace_info(dataset)
+    if info is not None:
+        return info
     if "dataflowAgencyID" in attributes and "dataflowID" in attributes:
         return __info(
             "Dataflow",

@@ -58,11 +58,19 @@ def test_read_compact_groups():
     ("namespace", "dataset", "header", "expected"),
     [
         (
-            "urn:sdmx:org.sdmx.infomodel.datastructure.DataStructure="
-            "ILO:UNE(1.0):ObsLevelDim:TIME_PERIOD",
+            "urn:sdmx:org.sdmx.infomodel.keyfamily.KeyFamily="
+            "BIS:BIS_CBPOL(1.0):compact",
             "",
             "",
-            "DataStructure=ILO:UNE(1.0)",
+            "DataStructure=BIS:BIS_CBPOL(1.0)",
+        ),
+        (
+            "urn:sdmx:org.sdmx.infomodel.keyfamily.KeyFamily="
+            "BIS:BIS_CBPOL:compact",
+            "",
+            "<KeyFamilyRef>BIS_CBPOL</KeyFamilyRef>"
+            "<KeyFamilyAgency>BIS</KeyFamilyAgency>",
+            "DataStructure=BIS:BIS_CBPOL(~)",
         ),
         (
             "http://example.org/exr",
@@ -70,14 +78,8 @@ def test_read_compact_groups():
             "",
             "Dataflow=BIS:WS_CBPOL(~)",
         ),
-        (
-            "http://example.org/exr",
-            "",
-            "<KeyFamilyRef>BIS_CBPOL</KeyFamilyRef>"
-            "<KeyFamilyAgency>BIS</KeyFamilyAgency>",
-            "DataStructure=BIS:BIS_CBPOL(~)",
-        ),
     ],
+    ids=["key family URN", "URN without version", "dataflow attributes"],
 )
 def test_compact_structure_reference(namespace, dataset, header, expected):
     message = COMPACT.format(
