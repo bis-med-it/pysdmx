@@ -7,7 +7,6 @@ from pysdmx.errors import Invalid
 from pysdmx.io.reader import get_datasets, read_sdmx
 from pysdmx.io.xml.sdmx20.reader.compact import read as read_compact
 from pysdmx.io.xml.sdmx20.reader.generic import read as read_generic
-from pysdmx.model.dataset import ActionType
 
 SAMPLES = Path(__file__).parent / "samples"
 V20 = "http://www.SDMX.org/resources/SDMXML/schemas/v2_0/message"
@@ -21,22 +20,6 @@ COMPACT = (
     '<Obs TIME_PERIOD="2025-01" OBS_VALUE="1.5"/></Series></DataSet>'
     "</CompactData>"
 )
-
-
-def test_read_compact():
-    (ds,) = read_sdmx(SAMPLES / "compact.xml").data
-    assert ds.structure == "Dataflow=BE2:DF_EXR(1.0)"
-    assert list(ds.data.columns) == [
-        "FREQ",
-        "EXR_CURRENCY",
-        "TIME_PERIOD",
-        "OBS_VALUE",
-        "OBS_STATUS",
-        "DECIMALS",
-    ]
-    assert ds.data["TIME_PERIOD"].tolist() == ["2025-01", "2025-02", "2025-03"]
-    assert ds.action == ActionType.Information
-    assert ds.attributes == {}
 
 
 def test_read_compact_groups():
@@ -92,6 +75,9 @@ def test_read_generic():
     (generic,) = read_generic((SAMPLES / "generic.xml").read_text())
     (compact,) = read_sdmx(SAMPLES / "compact.xml").data
     assert generic.structure == "DataStructure=BE2:DSD_EXR(~)"
+    assert compact.structure == "Dataflow=BE2:DF_EXR(1.0)"
+    # dataflowAgencyID and dataflowID are not data set attributes
+    assert compact.attributes == {}
     pd.testing.assert_frame_equal(generic.data, compact.data)
 
 

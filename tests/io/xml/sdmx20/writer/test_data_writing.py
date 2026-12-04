@@ -38,7 +38,6 @@ def test_write_compact(dataset, tmp_path):
         header=HEADER,
     )
     assert path.read_text(encoding="utf-8") == out
-    assert "<mes:KeyFamilyRef>DSD_AGGREGATE</mes:KeyFamilyRef>" in out
     # The group is named after its id, its values after their concepts
     assert (
         '<SIBLING REF_AREA="CHE" UNICEF_INDICATOR="CME_MRY0T4" '

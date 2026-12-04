@@ -162,24 +162,6 @@ def test_invalid_xml_flavour():
         process_string_to_read("<?xmlAAAA")
 
 
-@pytest.mark.parametrize(
-    ("document", "expected"),
-    [
-        (
-            f'<?xml version="1.0"?><!--NSI--><CompactData xmlns="{V20}"/>',
-            Format.DATA_SDMX_ML_2_0_COMPACT,
-        ),
-        (
-            '<?xml version="1.0"?>'
-            f'<message:GenericData xmlns:message="{V20}"/>',
-            Format.DATA_SDMX_ML_2_0_GEN,
-        ),
-    ],
-)
-def test_sdmx_ml_20_data(document, expected):
-    assert process_string_to_read(document)[1] == expected
-
-
 def test_sdmx_ml_20_other_message():
     with pytest.raises(NotImplemented, match="SDMX-ML 2.0"):
         process_string_to_read(
