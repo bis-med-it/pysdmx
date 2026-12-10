@@ -29,7 +29,6 @@ from pysdmx.api.qb.schema import SchemaFormat
 from pysdmx.api.qb.service import (
     AsyncRestService,
     RestService,
-    _add_query_slash,
     _sanitize_query,
 )
 from pysdmx.api.qb.structure import StructureFormat
@@ -263,7 +262,7 @@ def _body_text(response: httpx.Response) -> str:
 
 def _url(endpoint: str, query: str) -> str:
     """Returns the URL of a query, as the REST services build it."""
-    return f"{endpoint}{_sanitize_query(_add_query_slash(query))}"
+    return f"{endpoint}{_sanitize_query(query)}"
 
 
 class _Extraction:

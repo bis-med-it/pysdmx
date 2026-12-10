@@ -18,7 +18,7 @@ from pysdmx.api.qb import (
 URL = "https://sdmx.example.org/data"
 ENDPOINT = "https://sdmx.example.org"
 QUERY = DataQuery(DataContext.DATAFLOW, "ESTAT", "UNE_RT_A", "1.0", "A.T")
-QUERY_URL = "https://sdmx.example.org/data/dataflow/ESTAT/UNE_RT_A/1.0/A.T/"
+QUERY_URL = "https://sdmx.example.org/data/dataflow/ESTAT/UNE_RT_A/1.0/A.T"
 WAITING = (
     f"Still waiting for {QUERY_URL} to start sending the message after "
     r"\d+ seconds \(timeout: 30 seconds\)"
