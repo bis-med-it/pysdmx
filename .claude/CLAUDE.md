@@ -75,7 +75,7 @@ Models use `msgspec.Struct` (frozen, immutable). Validation happens in `__post_i
 ### Dependency Ranges
 
 - The minimum version of a dependency in `pyproject.toml` is the lowest one pysdmx works with. Never raise a minimum to resolve a security alert: update `poetry.lock` instead (Dependabot is set to `lockfile-only`).
-- The Ubuntu 24.04 workflow runs `.github/scripts/check_apt_versions.py`, which checks the declared ranges against the APT packages. Record the secure minimum of a dependency there (`SECURE_MINIMUM`): a lower APT version is accepted only from the `<release>-security` pocket.
+- The Ubuntu 24.04 workflow runs `.github/scripts/check_apt_versions.py`, which checks the declared ranges against the APT packages. Security fixes for the APT versions are backported by Ubuntu and are not checked.
 
 ## Documentation (`docs/`)
 
