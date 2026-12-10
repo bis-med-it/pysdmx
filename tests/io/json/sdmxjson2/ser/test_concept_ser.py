@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta, timezone
+
+import msgspec
 import pytest
 
 from pysdmx import errors
@@ -112,3 +115,20 @@ def test_concept_time_facets_not_datetimes():
 
     assert sjson.coreRepresentation.format.startTime == "1950"
     assert sjson.coreRepresentation.format.endTime == "2000-Q1"
+    out = msgspec.json.decode(msgspec.json.encode(sjson), type=JsonConcept)
+    assert out.to_model([]).facets == facets
+
+
+def test_concept_time_facets_datetimes():
+    facets = Facets(
+        start_time=datetime(2000, 1, 1),
+        end_time=datetime(2020, 12, 31, tzinfo=timezone(timedelta(hours=1))),
+    )
+    concept = Concept("TP", name="Time", dtype=DataType.DATE, facets=facets)
+
+    sjson = JsonConcept.from_model(concept)
+
+    assert sjson.coreRepresentation.format.startTime == "2000-01-01T00:00:00Z"
+    assert (
+        sjson.coreRepresentation.format.endTime == "2020-12-31T00:00:00+01:00"
+    )

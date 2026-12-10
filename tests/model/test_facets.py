@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta, timezone
+
+import msgspec
 import pytest
 
 from pysdmx.model import Facets
@@ -50,3 +53,53 @@ def test_tostr():
     s = str(f1)
 
     assert s == "min_length: 2, max_length: 3"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2000-01-01T00:00:00", datetime(2000, 1, 1, tzinfo=timezone.utc)),
+        ("2000-01-01T00:00:00Z", datetime(2000, 1, 1, tzinfo=timezone.utc)),
+        (
+            "2000-01-01T12:30:00.5+02:00",
+            datetime(
+                2000,
+                1,
+                1,
+                12,
+                30,
+                0,
+                500000,
+                tzinfo=timezone(timedelta(hours=2)),
+            ),
+        ),
+        ("2000-01-01", datetime(2000, 1, 1, tzinfo=timezone.utc)),
+        ("1950", "1950"),
+        ("2000-01", "2000-01"),
+        ("2000-Q1", "2000-Q1"),
+        ("2000-W01", "2000-W01"),
+        ("2000-13-01", "2000-13-01"),
+    ],
+)
+def test_time_facets_are_datetimes_when_possible(value, expected):
+    f = Facets(start_time=value, end_time=value)
+
+    assert f.start_time == expected
+    assert f.end_time == expected
+
+
+def test_time_facets_keep_datetimes_as_they_are():
+    naive = datetime(2000, 1, 1)
+
+    f = Facets(start_time=naive)
+
+    assert f.start_time is naive
+
+
+@pytest.mark.parametrize("fmt", [msgspec.json, msgspec.msgpack])
+def test_time_facets_serialization(fmt):
+    f1 = Facets(start_time=datetime(2000, 1, 1, tzinfo=timezone.utc))
+    f2 = Facets(start_time="1950", end_time="2000-Q1")
+
+    for f in (f1, f2):
+        assert fmt.decode(fmt.encode(f), type=Facets) == f

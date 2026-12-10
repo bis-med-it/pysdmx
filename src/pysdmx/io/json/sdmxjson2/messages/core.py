@@ -165,13 +165,16 @@ class ItemSchemeType(MaintainableType, frozen=True, omit_defaults=True):
     isPartial: bool = False
 
 
-def _time_facet(value: Optional[datetime]) -> Optional[datetime]:
-    """Makes a time facet timezone-aware, if it is a datetime.
+def _time_facet(value: Optional[Union[datetime, str]]) -> Optional[str]:
+    """Formats a time facet as an SDMX-JSON standard time period.
 
-    The SDMX-ML readers keep time facets that are not datetimes (e.g.
-    ``1950`` or ``2000-Q1``) as strings. They are written as they are.
+    A datetime is written as a timezone-aware date-time (UTC is assumed
+    when it has no timezone information). Any other period (e.g.
+    ``1950`` or ``2000-Q1``) is a string, written as it is.
     """
-    return ensure_tz_aware(value) if isinstance(value, datetime) else value
+    if isinstance(value, datetime):
+        return ensure_tz_aware(value).isoformat().replace("+00:00", "Z")
+    return value
 
 
 class JsonTextFormat(msgspec.Struct, frozen=True, omit_defaults=True):
@@ -186,8 +189,8 @@ class JsonTextFormat(msgspec.Struct, frozen=True, omit_defaults=True):
     endValue: Optional[Union[int, float]] = None
     decimals: Optional[int] = None
     pattern: Optional[str] = None
-    startTime: Optional[datetime] = None
-    endTime: Optional[datetime] = None
+    startTime: Optional[str] = None
+    endTime: Optional[str] = None
     isSequence: bool = False
     isMultilingual: bool = False
     sentinelValues: Optional[Sequence[str]] = None
@@ -237,8 +240,8 @@ def get_facets(input: JsonTextFormat) -> Facets:
         end_value=input.endValue,
         decimals=input.decimals,
         pattern=input.pattern,
-        start_time=ensure_tz_aware(input.startTime),
-        end_time=ensure_tz_aware(input.endTime),
+        start_time=input.startTime,
+        end_time=input.endTime,
         is_multilingual=input.isMultilingual,
     )
 
