@@ -399,9 +399,8 @@ class JsonHierarchy(ItemSchemeType, frozen=True, omit_defaults=True):
     level: Optional[JsonLevel] = None
     hierarchicalCodes: Sequence[JsonHierarchicalCode] = ()
 
-    def to_model(self, codelists: Sequence[JsonCodelist]) -> Hierarchy:
+    def to_model(self, codelists: Sequence[Codelist]) -> Hierarchy:
         """Converts a JsonHierarchy to a standard hierarchy."""
-        cls = [cl.to_model() for cl in codelists]
         return Hierarchy(
             id=self.id,
             name=self.name,
@@ -417,7 +416,9 @@ class JsonHierarchy(ItemSchemeType, frozen=True, omit_defaults=True):
             level=self.level.to_model() if self.level else None,
             valid_from=ensure_tz_aware(self.validFrom),
             valid_to=ensure_tz_aware(self.validTo),
-            codes=tuple([i.to_model(cls) for i in self.hierarchicalCodes]),
+            codes=tuple(
+                [i.to_model(codelists) for i in self.hierarchicalCodes]
+            ),
         )
 
     @classmethod
@@ -459,7 +460,8 @@ class JsonHierarchies(Struct, frozen=True, omit_defaults=True):
 
     def to_model(self) -> Sequence[Hierarchy]:
         """Returns the requested hierarchy."""
-        return [h.to_model(self.codelists) for h in self.hierarchies]
+        codelists = [cl.to_model() for cl in self.codelists]
+        return [h.to_model(codelists) for h in self.hierarchies]
 
 
 class JsonHierarchyAssociation(
@@ -474,7 +476,7 @@ class JsonHierarchyAssociation(
     def to_model(
         self,
         hierarchies: Sequence[JsonHierarchy],
-        codelists: Sequence[JsonCodelist],
+        codelists: Sequence[Codelist],
     ) -> HierarchyAssociation:
         """Converts a JsonHierarchyAssocation to a standard association."""
         if hierarchies and self.linkedHierarchy:
@@ -600,8 +602,9 @@ class JsonHierarchyAssociations(Struct, frozen=True, omit_defaults=True):
 
     def to_model(self) -> Sequence[HierarchyAssociation]:
         """Returns the requested hierarchy associations."""
+        codelists = [cl.to_model() for cl in self.codelists]
         return [
-            ha.to_model(self.hierarchies, self.codelists)
+            ha.to_model(self.hierarchies, codelists)
             for ha in self.hierarchyAssociations
         ]
 

@@ -146,12 +146,11 @@ class JsonMetadataComponents(Struct, frozen=True, omit_defaults=True):
     def to_model(
         self,
         cs: Sequence[JsonConceptScheme],
-        cls: Sequence[JsonCodelist],
-        vls: Sequence[JsonValuelist],
+        cls: Sequence[Codelist],
+        vls: Sequence[Codelist],
     ) -> Sequence[MetadataComponent]:
         """Returns the components for this DSD."""
-        enums = [cl.to_model() for cl in cls]
-        enums.extend([vl.to_model() for vl in vls])
+        enums = [*cls, *vls]
         comps = (
             self.metadataAttributeList.to_model(cs, enums)
             if self.metadataAttributeList
@@ -176,8 +175,8 @@ class JsonMetadataStructure(MaintainableType, frozen=True, omit_defaults=True):
     def to_model(
         self,
         cs: Sequence[JsonConceptScheme],
-        cls: Sequence[JsonCodelist],
-        vls: Sequence[JsonValuelist],
+        cls: Sequence[Codelist],
+        vls: Sequence[Codelist],
     ) -> MetadataStructure:
         """Map to pysdmx model class."""
         c = self.metadataStructureComponents.to_model(  # type: ignore[union-attr]
@@ -241,12 +240,10 @@ class JsonMetadataStructures(Struct, frozen=True, omit_defaults=True):
 
     def to_model(self) -> Sequence[MetadataStructure]:
         """Returns the requested msds."""
+        codelists = [cl.to_model() for cl in self.codelists]
+        valuelists = [vl.to_model() for vl in self.valuelists]
         return [
-            msd.to_model(
-                self.conceptSchemes,
-                self.codelists,
-                self.valuelists,
-            )
+            msd.to_model(self.conceptSchemes, codelists, valuelists)
             for msd in self.metadataStructures
         ]
 

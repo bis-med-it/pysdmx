@@ -110,14 +110,13 @@ class JsonConceptScheme(ItemSchemeType, frozen=True, omit_defaults=True):
 
     concepts: Sequence[JsonConcept] = ()
 
-    def to_model(self, codelists: Sequence[JsonCodelist]) -> ConceptScheme:
+    def to_model(self, codelists: Sequence[Codelist]) -> ConceptScheme:
         """Converts a JsonConceptScheme to a standard concept scheme."""
-        cls = [cl.to_model() for cl in codelists]
         urn = (
             "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept="
             f"{self.agency}:{self.id}({self.version})."
         )
-        concepts = [c.to_model(cls, urn + c.id) for c in self.concepts]
+        concepts = [c.to_model(codelists, urn + c.id) for c in self.concepts]
         return ConceptScheme(
             id=self.id,
             name=self.name,
@@ -179,4 +178,5 @@ class JsonConceptSchemeMessage(
 
     def to_model(self) -> ConceptScheme:
         """Returns the requested concept scheme."""
-        return self.data.conceptSchemes[0].to_model(self.data.codelists)
+        codelists = [cl.to_model() for cl in self.data.codelists]
+        return self.data.conceptSchemes[0].to_model(codelists)

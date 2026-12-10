@@ -488,13 +488,12 @@ class JsonComponents(Struct, frozen=True, omit_defaults=True):
     def to_model(
         self,
         cs: Sequence[JsonConceptScheme],
-        cls: Sequence[JsonCodelist],
-        vls: Sequence[JsonValuelist],
+        cls: Sequence[Codelist],
+        vls: Sequence[Codelist],
         constraints: Sequence[JsonDataConstraint],
     ) -> Tuple[Components, Sequence[Group]]:
         """Returns the components for this DSD."""
-        enums = [cl.to_model() for cl in cls]
-        enums.extend([vl.to_model() for vl in vls])
+        enums = [*cls, *vls]
         comps = []
         if constraints:
             incl_cubes = []
@@ -567,8 +566,8 @@ class JsonDataStructure(MaintainableType, frozen=True, omit_defaults=True):
     def to_model(
         self,
         cs: Sequence[JsonConceptScheme],
-        cls: Sequence[JsonCodelist],
-        vls: Sequence[JsonValuelist],
+        cls: Sequence[Codelist],
+        vls: Sequence[Codelist],
         constraints: Sequence[JsonDataConstraint],
     ) -> DataStructureDefinition:
         """Map to pysdmx model class."""
@@ -638,11 +637,13 @@ class JsonDataStructures(Struct, frozen=True, omit_defaults=True):
 
     def to_model(self) -> Sequence[DataStructureDefinition]:
         """Returns the requested dsds."""
+        codelists = [cl.to_model() for cl in self.codelists]
+        valuelists = [vl.to_model() for vl in self.valuelists]
         return [
             dsd.to_model(
                 self.conceptSchemes,
-                self.codelists,
-                self.valuelists,
+                codelists,
+                valuelists,
                 self.dataConstraints,
             )
             for dsd in self.dataStructures

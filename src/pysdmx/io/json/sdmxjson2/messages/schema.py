@@ -38,8 +38,8 @@ class JsonSchemas(msgspec.Struct, frozen=True, omit_defaults=True):
         comps = self.dataStructures[0].dataStructureComponents
         comps, grps = comps.to_model(  # type: ignore[union-attr,assignment]
             self.conceptSchemes,
-            self.codelists,
-            self.valuelists,
+            [cl.to_model() for cl in self.codelists],
+            [vl.to_model() for vl in self.valuelists],
             self.dataConstraints,
         )
         inc, exc = self.__process_keys()

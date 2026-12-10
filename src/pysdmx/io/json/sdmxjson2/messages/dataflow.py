@@ -21,6 +21,7 @@ from pysdmx.io.json.sdmxjson2.messages.dsd import JsonDataStructure
 from pysdmx.io.json.sdmxjson2.messages.provider import JsonDataProviderScheme
 from pysdmx.model import (
     Agency,
+    Codelist,
     Components,
     Dataflow,
     DataflowInfo,
@@ -98,8 +99,8 @@ class JsonDataflow(MaintainableType, frozen=True, omit_defaults=True):
         self,
         dsds: Sequence[JsonDataStructure] = (),
         concepts: Sequence[JsonConceptScheme] = (),
-        valuelists: Sequence[JsonValuelist] = (),
-        codelists: Sequence[JsonCodelist] = (),
+        valuelists: Sequence[Codelist] = (),
+        codelists: Sequence[Codelist] = (),
         constraints: Sequence[JsonDataConstraint] = (),
         availability_constraints: Sequence[JsonAvailabilityConstraint] = (),
     ) -> Dataflow:
@@ -256,12 +257,14 @@ class JsonDataflows(Struct, frozen=True, omit_defaults=True):
 
     def to_generic_model(self) -> Sequence[Dataflow]:
         """Returns the requested dataflows."""
+        codelists = [cl.to_model() for cl in self.codelists]
+        valuelists = [vl.to_model() for vl in self.valuelists]
         return [
             df.to_model(
                 self.dataStructures,
                 self.conceptSchemes,
-                self.valuelists,
-                self.codelists,
+                valuelists,
+                codelists,
                 self.dataConstraints,
                 self.availabilityConstraints,
             )
