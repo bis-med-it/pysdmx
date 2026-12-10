@@ -770,17 +770,19 @@ async def test_async_submit_and_wait(
 async def test_async_data_submissions_run_together(
     respx_mock, async_uploader, dataset
 ):
-    route = respx_mock.post(IMPORT_URL).mock(
-        return_value=httpx.Response(200, json={"requestId": 7})
-    )
+    async def ack(request):
+        await asyncio.sleep(0)  # let the other submission start
+        rid = 2 if b"other" in request.content else 1
+        return httpx.Response(200, json={"requestId": rid})
+
+    respx_mock.post(IMPORT_URL).mock(side_effect=ack)
 
     results = await asyncio.gather(
         async_uploader.submit_data(dataset),
         async_uploader.submit_data(dataset, dataspace="other"),
     )
 
-    assert [r.request_id for r in results] == [7, 7]
-    assert route.call_count == 2
+    assert [r.request_id for r in results] == [1, 2]
 
 
 @pytest.mark.asyncio
