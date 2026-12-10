@@ -50,3 +50,13 @@ be used to browse and retrieve transactions.
 
 .. autoclass:: pysdmx.api.fmr.maintenance.RegistryMaintenanceClient
     :members:
+
+The ``AsyncRegistryMaintenanceClient`` takes the same arguments and has the
+same methods, as coroutines:
+
+>>> from pysdmx.api.fmr.maintenance import AsyncRegistryMaintenanceClient
+>>> client = AsyncRegistryMaintenanceClient(target, "user", "password")
+>>> await client.put_structures([cl])
+
+.. autoclass:: pysdmx.api.fmr.maintenance.AsyncRegistryMaintenanceClient
+    :members:

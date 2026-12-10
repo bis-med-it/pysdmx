@@ -5,7 +5,12 @@ import msgspec
 import pytest
 
 from pysdmx import errors
-from pysdmx.api.fmr.maintenance import RegistryMaintenanceClient
+from pysdmx.api.fmr.maintenance import (
+    AsyncRegistryMaintenanceClient,
+    AsyncRegistryTransactionsClient,
+    RegistryMaintenanceClient,
+    StructureAction,
+)
 from pysdmx.io.json.sdmxjson2.messages import (
     JsonMetadataMessage,
     JsonStructureMessage,
@@ -391,9 +396,13 @@ def test_structure_maintenance_skips_availability_constraints(
     )
     client = RegistryMaintenanceClient(end_point_in, user, pwd)
 
-    with pytest.warns(UserWarning, match="not meant to be stored in the FMR"):
+    with pytest.warns(
+        UserWarning, match="not meant to be stored in the FMR"
+    ) as record:
         client.put_structures([structure, availability_constraint])
 
+    # The warning points at the caller
+    assert record[0].filename == __file__
     # A request is sent with a single structure
     assert respx_mock.calls.call_count == 1
     request = respx_mock.calls[0].request
@@ -481,3 +490,52 @@ def test_delete_structure_invalid_reference(urn, end_point_in, user, pwd):
 
     with pytest.raises(errors.Invalid, match="Expected the URN"):
         client.delete_structure(urn)
+
+
+@pytest.mark.asyncio
+async def test_async_maintenance(
+    respx_mock,
+    structure,
+    availability_constraint,
+    report,
+    end_point_in,
+    end_point_out_structure,
+    end_point_out_report,
+    access_token,
+):
+    respx_mock.post(end_point_out_structure).mock(
+        return_value=httpx.Response(200)
+    )
+    respx_mock.post(end_point_out_report).mock(
+        return_value=httpx.Response(200)
+    )
+    respx_mock.delete(url__startswith=end_point_out_structure).mock(
+        return_value=httpx.Response(200)
+    )
+    client = AsyncRegistryMaintenanceClient(
+        end_point_in, access_token=access_token
+    )
+
+    with pytest.warns(
+        UserWarning, match="not meant to be stored in the FMR"
+    ) as record:
+        await client.put_structures(
+            [structure, availability_constraint],
+            action=StructureAction.Merge,
+        )
+    await client.put_metadata_reports([report])
+    await client.delete_structure([structure, "Dataflow=TEST:DF(1.0)"])
+
+    assert isinstance(client, AsyncRegistryTransactionsClient)
+    assert record[0].filename == __file__
+    request = respx_mock.calls[0].request
+    assert request.headers["Action"] == "Merge"
+    assert request.headers["Authorization"] == f"Bearer {access_token}"
+    assert [
+        (c.request.method, str(c.request.url)) for c in respx_mock.calls
+    ] == [
+        ("POST", end_point_out_structure),
+        ("POST", end_point_out_report),
+        ("DELETE", f"{end_point_out_structure}/dataflow/TEST/DF/1.0"),
+        ("DELETE", f"{end_point_out_structure}/codelist/TEST/CL_TEST/1.0"),
+    ]

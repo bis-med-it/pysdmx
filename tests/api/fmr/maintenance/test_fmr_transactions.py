@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from pysdmx.api.fmr.maintenance import (
+    AsyncRegistryMaintenanceClient,
     AsyncRegistryTransactionsClient,
     RegistryMaintenanceClient,
     RegistryTransactionsClient,
@@ -214,7 +215,10 @@ def _public(cls):
 
 @pytest.mark.parametrize(
     ("sync", "async_"),
-    [(RegistryTransactionsClient, AsyncRegistryTransactionsClient)],
+    [
+        (RegistryTransactionsClient, AsyncRegistryTransactionsClient),
+        (RegistryMaintenanceClient, AsyncRegistryMaintenanceClient),
+    ],
 )
 def test_async_twin_has_the_same_methods(sync, async_) -> None:
     assert _public(async_) == _public(sync)

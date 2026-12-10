@@ -3,7 +3,7 @@
 import warnings
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Dict, Iterable, Optional, Sequence, Union
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import httpx
 import msgspec
@@ -395,21 +395,17 @@ class AsyncRegistryTransactionsClient(_RegistryTransactionsBase):
         return self._transaction(await self._send("GET", url), url)
 
 
-class RegistryMaintenanceClient(RegistryTransactionsClient):
-    """EXPERIMENTAL: A client to update metadata in the FMR.
+# The artefacts that delete_structure takes
+_Artefacts = Union[
+    MaintainableArtefact,
+    Reference,
+    str,
+    Iterable[Union[MaintainableArtefact, Reference, str]],
+]
 
-    The client supports two authentication modes:
 
-    - Bearer token authentication via ``access_token``
-    - HTTP Basic authentication via ``user`` and ``password``
-
-    If ``access_token`` is provided, it takes precedence over ``user`` and
-    ``password``.
-
-    The client does not obtain or refresh OIDC/OAuth2 tokens itself. It is the
-    responsibility of the caller to acquire a valid access token from their
-    authentication provider and pass it to this client.
-    """
+class _RegistryMaintenanceBase(_RegistryTransactionsBase):
+    """The requests of the FMR maintenance clients."""
 
     def __init__(
         self,
@@ -457,7 +453,7 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
 
         self._encoder = msgspec.json.Encoder()
 
-    def __build_auth(self) -> httpx.Auth:
+    def _auth(self) -> httpx.Auth:
         """Build the authentication strategy for outgoing requests.
 
         Returns:
@@ -472,34 +468,106 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
 
         return httpx.BasicAuth(self._user, self._password)  # type: ignore[arg-type]
 
-    def __post(
+    def _post_request(
         self,
         message: Union[MetadataMessage, StructureMessage],
         action: StructureAction,
-        endpoint: str,
-    ) -> None:
-        with httpx.Client(verify=self._ssl_context) as client:
+    ) -> Tuple[str, Dict[str, str], bytes]:
+        """Return the URL, the headers and the body uploading a message."""
+        if isinstance(message, MetadataMessage):
+            url = f"{self._api_endpoint}/ws/secure/sdmx/v2/metadata"
+            serializer = serializers.metadata_message
+        else:
+            url = f"{self._api_endpoint}/ws/secure/sdmxapi/rest"
+            serializer = serializers.structure_message
+        headers = {"Content-Type": "application/text", "Action": action.value}
+        body = self._encoder.encode(serializer.from_model(message))
+        return url, headers, body
+
+    def _structures_message(
+        self,
+        artefacts: Sequence[MaintainableArtefact],
+        header: Optional[Header],
+    ) -> StructureMessage:
+        """Return the message uploading the maintainable artefacts.
+
+        Warns:
+            UserWarning: If ``artefacts`` contains availability constraints,
+                which are skipped. It points at the caller of the client.
+        """
+        candidates: Sequence[
+            Union[MaintainableArtefact, AvailabilityConstraint]
+        ] = artefacts
+        structures = [
+            a for a in candidates if not isinstance(a, AvailabilityConstraint)
+        ]
+        if len(structures) != len(artefacts):
+            warnings.warn(
+                "Availability constraints are not maintainable artefacts "
+                "and, therefore, they are not meant to be stored in the FMR: "
+                f"{len(artefacts) - len(structures)} skipped.",
+                UserWarning,
+                stacklevel=3,
+            )
+        return StructureMessage(
+            header=header or Header(), structures=structures
+        )
+
+    def _deletion_urls(self, artefacts: _Artefacts) -> List[str]:
+        """Return the URLs deleting the artefacts, dependents first.
+
+        Raises:
+            Invalid: If a reference is not the URN of a maintainable
+                artefact.
+        """
+        items = (
+            [artefacts]
+            if isinstance(artefacts, (str, MaintainableArtefact, Reference))
+            else list(artefacts)
+        )
+        refs = []
+        for item in items:
+            urn = (
+                item.short_urn
+                if isinstance(item, MaintainableArtefact)
+                else str(item)
+            )
             try:
-                auth = self.__build_auth()
-                headers = {
-                    "Content-Type": "application/text",
-                    "Action": action.value,
-                }
-                if isinstance(message, MetadataMessage):
-                    serializer = serializers.metadata_message
-                else:
-                    serializer = serializers.structure_message
-                bodyjs = self._encoder.encode(serializer.from_model(message))
-                r = client.post(
-                    endpoint,
-                    headers=headers,
-                    content=bodyjs,
-                    timeout=self._timeout,
-                    auth=auth,
+                ref: Optional[Union[ItemReference, Reference]] = parse_urn(urn)
+            except Invalid:
+                ref = None
+            if not isinstance(ref, Reference):
+                raise Invalid(
+                    "Invalid artefact reference",
+                    "Expected the URN of a maintainable artefact, like "
+                    f"'Codelist=MD:CL_FREQ(1.0)'; got {urn!r}.",
                 )
-                r.raise_for_status()
-            except (httpx.RequestError, httpx.HTTPStatusError) as e:
-                map_httpx_errors(e)
+            refs.append(ref)
+        endpoint = f"{self._api_endpoint}/ws/secure/sdmxapi/rest"
+        return [
+            f"{endpoint}/{ref.sdmx_type.lower()}"
+            f"/{ref.agency}/{ref.id}/{ref.version}"
+            for ref in sorted(refs, key=_deletion_rank)
+        ]
+
+
+class RegistryMaintenanceClient(
+    _RegistryMaintenanceBase, RegistryTransactionsClient
+):
+    """EXPERIMENTAL: A client to update metadata in the FMR.
+
+    The client supports two authentication modes:
+
+    - Bearer token authentication via ``access_token``
+    - HTTP Basic authentication via ``user`` and ``password``
+
+    If ``access_token`` is provided, it takes precedence over ``user`` and
+    ``password``.
+
+    The client does not obtain or refresh OIDC/OAuth2 tokens itself. It is the
+    responsibility of the caller to acquire a valid access token from their
+    authentication provider and pass it to this client.
+    """
 
     def put_structures(
         self,
@@ -528,29 +596,11 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
                 They are not maintainable artefacts and, therefore, they
                 are not meant to be stored in the FMR, so they are skipped.
         """
-        if not header:
-            header = Header()
-        # The contract admits maintainable artefacts only, but callers may
-        # pass the ``structures`` of a message read from an availability
-        # query, which can also hold availability constraints. Widen the
-        # element type so the runtime filter is a genuine check for mypy.
-        candidates: Sequence[
-            Union[MaintainableArtefact, AvailabilityConstraint]
-        ] = artefacts
-        structures = [
-            a for a in candidates if not isinstance(a, AvailabilityConstraint)
-        ]
-        if len(structures) != len(artefacts):
-            warnings.warn(
-                "Availability constraints are not maintainable artefacts "
-                "and, therefore, they are not meant to be stored in the FMR: "
-                f"{len(artefacts) - len(structures)} skipped.",
-                UserWarning,
-                stacklevel=2,
-            )
-        message = StructureMessage(header=header, structures=structures)
-        endpoint = f"{self._api_endpoint}/ws/secure/sdmxapi/rest"
-        return self.__post(message, action, endpoint)
+        message = self._structures_message(artefacts, header)
+        url, headers, body = self._post_request(message, action)
+        self._send(
+            "POST", url, auth=self._auth(), headers=headers, content=body
+        )
 
     def put_metadata_reports(
         self,
@@ -570,11 +620,11 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
             action: How to apply the changes in case of already existing
                 structures.
         """
-        if not header:
-            header = Header()
-        message = MetadataMessage(header=header, reports=reports)
-        endpoint = f"{self._api_endpoint}/ws/secure/sdmx/v2/metadata"
-        return self.__post(message, action, endpoint)
+        message = MetadataMessage(header=header or Header(), reports=reports)
+        url, headers, body = self._post_request(message, action)
+        self._send(
+            "POST", url, auth=self._auth(), headers=headers, content=body
+        )
 
     def delete_structure(
         self,
@@ -623,39 +673,134 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
             InternalError: If the FMR returns a server error.
             Unavailable: If the FMR cannot be reached.
         """
-        items = (
-            [artefacts]
-            if isinstance(artefacts, (str, MaintainableArtefact, Reference))
-            else list(artefacts)
+        for url in self._deletion_urls(artefacts):
+            self._send("DELETE", url, auth=self._auth())
+
+
+class AsyncRegistryMaintenanceClient(
+    _RegistryMaintenanceBase, AsyncRegistryTransactionsClient
+):
+    """EXPERIMENTAL: An async client to update metadata in the FMR.
+
+    The client supports two authentication modes:
+
+    - Bearer token authentication via ``access_token``
+    - HTTP Basic authentication via ``user`` and ``password``
+
+    If ``access_token`` is provided, it takes precedence over ``user`` and
+    ``password``.
+
+    The client does not obtain or refresh OIDC/OAuth2 tokens itself. It is the
+    responsibility of the caller to acquire a valid access token from their
+    authentication provider and pass it to this client.
+
+    It has the methods of :class:`RegistryMaintenanceClient`, as
+    coroutines, and takes the same arguments.
+    """
+
+    async def put_structures(
+        self,
+        artefacts: Sequence[MaintainableArtefact],
+        header: Optional[Header] = None,
+        action: StructureAction = StructureAction.Replace,
+    ) -> None:
+        """EXPERIMENTAL: Upload SDMX structures to the FMR.
+
+        This method is experimental and its interface or behavior may change
+        without notice.
+
+        Args:
+            artefacts: The sequence of SDMX maintainable artefacts to upload.
+                Availability constraints are not maintainable artefacts
+                and are skipped with a warning if present (e.g. when
+                passing the ``structures`` of a message returned by an
+                availability query).
+            header: Optional SDMX Header to include in the message. If not
+                supplied, pysdmx will generate one for you.
+            action: How to apply the changes in case of already existing
+                structures.
+
+        Warns:
+            UserWarning: If ``artefacts`` contains availability constraints.
+                They are not maintainable artefacts and, therefore, they
+                are not meant to be stored in the FMR, so they are skipped.
+        """
+        message = self._structures_message(artefacts, header)
+        url, headers, body = self._post_request(message, action)
+        await self._send(
+            "POST", url, auth=self._auth(), headers=headers, content=body
         )
-        refs = []
-        for item in items:
-            urn = (
-                item.short_urn
-                if isinstance(item, MaintainableArtefact)
-                else str(item)
-            )
-            try:
-                ref: Optional[Union[ItemReference, Reference]] = parse_urn(urn)
-            except Invalid:
-                ref = None
-            if not isinstance(ref, Reference):
-                raise Invalid(
-                    "Invalid artefact reference",
-                    "Expected the URN of a maintainable artefact, like "
-                    f"'Codelist=MD:CL_FREQ(1.0)'; got {urn!r}.",
-                )
-            refs.append(ref)
-        endpoint = f"{self._api_endpoint}/ws/secure/sdmxapi/rest"
-        with httpx.Client(verify=self._ssl_context) as client:
-            auth = self.__build_auth()
-            for ref in sorted(refs, key=_deletion_rank):
-                url = (
-                    f"{endpoint}/{ref.sdmx_type.lower()}"
-                    f"/{ref.agency}/{ref.id}/{ref.version}"
-                )
-                try:
-                    r = client.delete(url, timeout=self._timeout, auth=auth)
-                    r.raise_for_status()
-                except (httpx.RequestError, httpx.HTTPStatusError) as e:
-                    map_httpx_errors(e)
+
+    async def put_metadata_reports(
+        self,
+        reports: Sequence[MetadataReport],
+        header: Optional[Header] = None,
+        action: StructureAction = StructureAction.Replace,
+    ) -> None:
+        """EXPERIMENTAL: Upload SDMX metadata reports to the FMR.
+
+        This method is experimental and its interface or behavior may change
+        without notice.
+
+        Args:
+            reports: A sequence of metadata reports to upload.
+            header: Optional SDMX Header to include in the message. If not
+                supplied, pysdmx will generate one for you.
+            action: How to apply the changes in case of already existing
+                structures.
+        """
+        message = MetadataMessage(header=header or Header(), reports=reports)
+        url, headers, body = self._post_request(message, action)
+        await self._send(
+            "POST", url, auth=self._auth(), headers=headers, content=body
+        )
+
+    async def delete_structure(
+        self,
+        artefacts: Union[
+            MaintainableArtefact,
+            Reference,
+            str,
+            Iterable[Union[MaintainableArtefact, Reference, str]],
+        ],
+    ) -> None:
+        """EXPERIMENTAL: Delete SDMX structures from the FMR.
+
+        This method is experimental and its interface or behavior may change
+        without notice.
+
+        Each artefact is deleted with
+        ``DELETE {fmr}/ws/secure/sdmxapi/rest/{type}/{agency}/{id}/{version}``
+        (the type is the lower-cased SDMX type). Accepts a maintainable
+        artefact, a :class:`~pysdmx.model.Reference`, a URN, either short
+        (e.g. ``"Codelist=MD:CL_FREQ(1.0)"``) or full (e.g.
+        ``"urn:sdmx:org.sdmx.infomodel.codelist.Codelist=MD:CL_FREQ(1.0)"``),
+        or a collection of them.
+
+        A collection may be given in any order: the artefacts are deleted
+        **dependents first**, following a fixed order of types
+        (categorisations, constraints, provision agreements, dataflows,
+        data structures, concept schemes, codelists, ...), as in
+        :meth:`pysdmx.api.stat.StatUploader.delete_structure`, because the
+        FMR refuses to delete an artefact that another one still
+        references. Artefacts of the same type are deleted in the order
+        given.
+
+        Deletion is fail-fast: on the first error the exception is raised,
+        and the artefacts before it have already been deleted.
+
+        Args:
+            artefacts: The artefact(s), reference(s) or URN(s), short or
+                full, to delete.
+
+        Raises:
+            Invalid: If a reference is not the URN of a maintainable
+                artefact, or the FMR refuses a deletion (e.g. because
+                another structure still references the artefact): the
+                message gives the FMR's explanation.
+            Unauthorized: If the credentials are rejected.
+            InternalError: If the FMR returns a server error.
+            Unavailable: If the FMR cannot be reached.
+        """
+        for url in self._deletion_urls(artefacts):
+            await self._send("DELETE", url, auth=self._auth())
