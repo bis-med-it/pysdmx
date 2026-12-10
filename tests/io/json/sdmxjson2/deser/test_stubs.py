@@ -20,9 +20,7 @@ from pysdmx.io.json.sdmxjson2.messages.consumer import (
 from pysdmx.io.json.sdmxjson2.messages.core import JsonLink
 from pysdmx.io.json.sdmxjson2.messages.dataflow import JsonDataflow
 from pysdmx.io.json.sdmxjson2.messages.dsd import (
-    JsonComponents,
     JsonDataStructure,
-    JsonDimensions,
 )
 from pysdmx.io.json.sdmxjson2.messages.map import (
     JsonRepresentationMap,
@@ -33,7 +31,6 @@ from pysdmx.io.json.sdmxjson2.messages.mpa import (
     JsonMetadataProvisionAgreement,
 )
 from pysdmx.io.json.sdmxjson2.messages.msd import (
-    JsonMetadataComponents,
     JsonMetadataStructure,
 )
 from pysdmx.io.json.sdmxjson2.messages.pa import JsonProvisionAgreement
