@@ -272,20 +272,17 @@ class JsonHierarchicalCode(Struct, frozen=True, omit_defaults=True):
 
     def __find_code(self, codelists: CodelistIndex, urn: str) -> Code:
         r = parse_item_urn(urn)
-        cl = codelists[(r.agency, r.id, r.version)]
-        return [c for c in cl.codes if c.id == r.item_id][0]
+        cl = codelists.get((r.agency, r.id, r.version))
+        codes = cl.codes if cl is not None else ()
+        found = [c for c in codes if c.id == r.item_id]
+        # A message need not hold the codelist (e.g. when it was not
+        # requested) or the code (e.g. when the codelist is partial).
+        # The code then has just the id found in its reference.
+        return found[0] if found else Code(r.item_id)
 
     def to_model(self, codelists: CodelistIndex) -> HierarchicalCode:
         """Converts a JsonHierarchicalCode to a hierachical code."""
-        if codelists:
-            code = self.__find_code(codelists, self.code)
-            name = code.name
-            description = code.description
-        else:
-            r = parse_item_urn(self.code)
-            code = Code(r.item_id)
-            name = None
-            description = None
+        code = self.__find_code(codelists, self.code)
         codes = [c.to_model(codelists) for c in self.hierarchicalCodes]
         vf = ensure_tz_aware(self.validFrom)
         vt = ensure_tz_aware(self.validTo)
@@ -296,8 +293,8 @@ class JsonHierarchicalCode(Struct, frozen=True, omit_defaults=True):
             annotations = []
         return HierarchicalCode(
             id=code.id,
-            name=name,
-            description=description,
+            name=code.name,
+            description=code.description,
             valid_from=code.valid_from,
             valid_to=code.valid_to,
             rel_valid_from=vf,
