@@ -114,6 +114,9 @@ lint.pydocstyle.convention = "google"
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["C901", "DTZ", "D100", "D103", "D104", "PERF", "S101", "S311"]
 
+[tool.ruff.per-file-target-version]
+".github/scripts/*" = "py312"  # Run on Ubuntu 24.04 and later
+
 [tool.mypy]
 files = "src"
 disallow_untyped_defs = true
