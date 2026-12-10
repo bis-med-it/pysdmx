@@ -3,7 +3,7 @@
 import warnings
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Optional, Sequence, Union, cast
+from typing import Iterable, Optional, Sequence, Union, cast
 
 import httpx
 import msgspec
@@ -13,14 +13,69 @@ from pysdmx.io.format import Format
 from pysdmx.io.json.sdmxjson2.writer import serializers
 from pysdmx.io.writer import write_sdmx
 from pysdmx.model import AvailabilityConstraint, MetadataReport
-from pysdmx.model.__base import MaintainableArtefact
+from pysdmx.model.__base import (
+    ItemReference,
+    MaintainableArtefact,
+    Reference,
+)
 from pysdmx.model.message import (
     Header,
     MetadataMessage,
     StructureMessage,
 )
-from pysdmx.util import experimental
+from pysdmx.util import experimental, parse_urn
 from pysdmx.util._net_utils import BearerAuth, map_httpx_errors
+
+# The types of structures that the FMR holds, in the order in which they
+# are deleted. A type references only types that come after it, so the
+# dependents go first. The types that .Stat Suite holds keep the order of
+# StatUploader.delete_structure.
+_DELETION_ORDER = (
+    "categorisation",
+    "process",
+    "dataconstraint",
+    "metadataconstraint",
+    "structuremap",
+    "representationmap",
+    "conceptschememap",
+    "categoryschememap",
+    "organisationschememap",
+    "reportingtaxonomymap",
+    "reportingtaxonomy",
+    "hierarchyassociation",
+    "provisionagreement",
+    "metadataprovisionagreement",
+    "transformationscheme",
+    "rulesetscheme",
+    "userdefinedoperatorscheme",
+    "customtypescheme",
+    "namepersonalisationscheme",
+    "vtlmappingscheme",
+    "metadataflow",
+    "dataflow",
+    "datastructure",
+    "metadatastructure",
+    "hierarchy",
+    "conceptscheme",
+    "codelist",
+    "valuelist",
+    "categoryscheme",
+    "agencyscheme",
+    "dataproviderscheme",
+    "metadataproviderscheme",
+    "dataconsumerscheme",
+    "organisationunitscheme",
+)
+_DELETION_RANK = {t: i for i, t in enumerate(_DELETION_ORDER)}
+
+
+def _deletion_rank(ref: Reference) -> int:
+    """Return the position of the type of ``ref`` in a deletion.
+
+    A type that the FMR does not hold goes first, so that the FMR
+    rejects it before anything is deleted.
+    """
+    return _DELETION_RANK.get(ref.sdmx_type.lower(), -1)
 
 
 class StructureAction(Enum):
@@ -419,3 +474,87 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
         )
         endpoint = f"{self._api_endpoint}/ws/secure/sdmx/v2/metadata"
         return self.__post(body, "application/json", action, endpoint)
+
+    def delete_structure(
+        self,
+        artefacts: Union[
+            MaintainableArtefact,
+            Reference,
+            str,
+            Iterable[Union[MaintainableArtefact, Reference, str]],
+        ],
+    ) -> None:
+        """EXPERIMENTAL: Delete SDMX structures from the FMR.
+
+        This method is experimental and its interface or behavior may change
+        without notice.
+
+        Each artefact is deleted with
+        ``DELETE {fmr}/ws/secure/sdmxapi/rest/{type}/{agency}/{id}/{version}``
+        (the type is the lower-cased SDMX type). Accepts a maintainable
+        artefact, a :class:`~pysdmx.model.Reference`, a URN, either short
+        (e.g. ``"Codelist=MD:CL_FREQ(1.0)"``) or full (e.g.
+        ``"urn:sdmx:org.sdmx.infomodel.codelist.Codelist=MD:CL_FREQ(1.0)"``),
+        or a collection of them.
+
+        A collection may be given in any order: the artefacts are deleted
+        **dependents first**, following a fixed order of types
+        (categorisations, constraints, provision agreements, dataflows,
+        data structures, concept schemes, codelists, ...), as in
+        :meth:`pysdmx.api.stat.StatUploader.delete_structure`, because the
+        FMR refuses to delete an artefact that another one still
+        references. Artefacts of the same type are deleted in the order
+        given.
+
+        Deletion is fail-fast: on the first error the exception is raised,
+        and the artefacts before it have already been deleted.
+
+        Args:
+            artefacts: The artefact(s), reference(s) or URN(s), short or
+                full, to delete.
+
+        Raises:
+            Invalid: If a reference is not the URN of a maintainable
+                artefact, or the FMR refuses a deletion (e.g. because
+                another structure still references the artefact): the
+                message gives the FMR's explanation.
+            Unauthorized: If the credentials are rejected.
+            InternalError: If the FMR returns a server error.
+            Unavailable: If the FMR cannot be reached.
+        """
+        items = (
+            [artefacts]
+            if isinstance(artefacts, (str, MaintainableArtefact, Reference))
+            else list(artefacts)
+        )
+        refs = []
+        for item in items:
+            urn = (
+                item.short_urn
+                if isinstance(item, MaintainableArtefact)
+                else str(item)
+            )
+            try:
+                ref: Optional[Union[ItemReference, Reference]] = parse_urn(urn)
+            except Invalid:
+                ref = None
+            if not isinstance(ref, Reference):
+                raise Invalid(
+                    "Invalid artefact reference",
+                    "Expected the URN of a maintainable artefact, like "
+                    f"'Codelist=MD:CL_FREQ(1.0)'; got {urn!r}.",
+                )
+            refs.append(ref)
+        endpoint = f"{self._api_endpoint}/ws/secure/sdmxapi/rest"
+        with httpx.Client(verify=self._ssl_context) as client:
+            auth = self.__build_auth()
+            for ref in sorted(refs, key=_deletion_rank):
+                url = (
+                    f"{endpoint}/{ref.sdmx_type.lower()}"
+                    f"/{ref.agency}/{ref.id}/{ref.version}"
+                )
+                try:
+                    r = client.delete(url, timeout=self._timeout, auth=auth)
+                    r.raise_for_status()
+                except (httpx.RequestError, httpx.HTTPStatusError) as e:
+                    map_httpx_errors(e)

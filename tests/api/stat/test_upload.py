@@ -534,6 +534,7 @@ def test_delete_structure_sequence_dependents_first(respx_mock, uploader):
             dsd,
             Reference("Dataflow", "MD", "DF_X", "1.0"),
             "Foo=MD:X(1.0)",
+            "urn:sdmx:org.sdmx.infomodel.registry."
             "DataConstraint=MD:CR_A_DF_X(1.0)",
         ]
     )
@@ -554,11 +555,19 @@ def test_delete_structure_conflict_raises_invalid(respx_mock, uploader):
         )
 
 
-def test_cleanup_dsd_short_urn(respx_mock, uploader):
+@pytest.mark.parametrize(
+    "urn",
+    [
+        "DataStructure=MD:DSD_DUMMY(1.0)",
+        "urn:sdmx:org.sdmx.infomodel.datastructure."
+        "DataStructure=MD:DSD_DUMMY(1.0)",
+    ],
+)
+def test_cleanup_dsd_urn(respx_mock, uploader, urn):
     route = respx_mock.delete(f"{TRANSFER}/cleanup/dsd").mock(
         return_value=httpx.Response(200, json={"success": True})
     )
-    result = uploader.cleanup_dsd("DataStructure=MD:DSD_DUMMY(1.0)")
+    result = uploader.cleanup_dsd(urn)
     assert result.success is True
     body = route.calls.last.request.content.decode("utf-8", "ignore")
     assert 'name="dataspace"' in body
@@ -611,9 +620,10 @@ def test_delete_structure_without_token_raises():
         )
 
 
-def test_delete_structure_bad_urn_raises_clear(uploader):
-    with pytest.raises(Invalid, match="short URN"):
-        uploader.delete_structure("not-a-urn")
+@pytest.mark.parametrize("urn", ["not-a-urn", "Code=MD:CL_X(1.0).A"])
+def test_delete_structure_bad_urn_raises_clear(uploader, urn):
+    with pytest.raises(Invalid, match="Expected the URN"):
+        uploader.delete_structure(urn)
 
 
 def test_parse_import_operation_result():
