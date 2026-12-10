@@ -64,7 +64,9 @@ for each network operation, such as the server starting to send the message
 (600 seconds by default). It does not limit the whole download. If the
 server has not started to send the message after 60 seconds, a
 ``UserWarning`` is emitted, and another one every 10 seconds while it keeps
-waiting, so that a long wait is not silent.
+waiting, so that a long wait is not silent. The warnings are emitted from a
+thread: where threads cannot be started, as in Pyodide, the message is read
+without them.
 
 .. code-block:: python
 
