@@ -243,6 +243,8 @@ def get_facets(input: JsonTextFormat) -> Facets:
         start_time=input.startTime,
         end_time=input.endTime,
         is_multilingual=input.isMultilingual,
+        time_interval=input.timeInterval,
+        interval=input.interval,
     )
 
 
@@ -271,6 +273,8 @@ class JsonRepresentation(msgspec.Struct, frozen=True, omit_defaults=True):
             or fmt.startTime
             or fmt.endTime
             or fmt.isMultilingual
+            or fmt.timeInterval
+            or fmt.interval
         ):
             return get_facets(fmt)
         else:

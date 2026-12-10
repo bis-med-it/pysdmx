@@ -132,3 +132,15 @@ def test_concept_time_facets_datetimes():
     assert (
         sjson.coreRepresentation.format.endTime == "2020-12-31T00:00:00+01:00"
     )
+
+
+@pytest.mark.parametrize(
+    "facets", [Facets(time_interval="P1M"), Facets(interval=5)]
+)
+def test_concept_interval_facets(facets):
+    concept = Concept("C", name="C", dtype=DataType.STRING, facets=facets)
+
+    sjson = JsonConcept.from_model(concept)
+
+    out = msgspec.json.decode(msgspec.json.encode(sjson), type=JsonConcept)
+    assert out.to_model([]).facets == facets
