@@ -135,7 +135,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonDataStructure,
             ((), (), (), ()),
-            {"dataStructureComponents": JsonComponents(JsonDimensions())},
+            {},
             "STUB",
             "Stub artefact",
             id="data-structure",
@@ -175,7 +175,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonMetadataStructure,
             ((), (), ()),
-            {"metadataStructureComponents": JsonMetadataComponents()},
+            {},
             "STUB",
             "Stub artefact",
             id="metadata-structure",
