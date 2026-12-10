@@ -44,6 +44,7 @@ from pysdmx.io.xml.__parse_xml import (
 )
 from pysdmx.io.xml.__tokens import (
     DATASET,
+    DATASET_ACTION,
     GROUP,
     HEADER,
     OBS,
@@ -378,6 +379,11 @@ class _MessageReader:
                     f"not found in the Header"
                 )
             structure = structures[reference]
+        # A DataSet without action takes the DataSetAction of the Header
+        # (an SDMX-ML 2.0 message may have no Header)
+        header_action = (self.__message.get(HEADER) or {}).get(DATASET_ACTION)
+        if header_action is not None:
+            attributes.setdefault("action", header_action)
         self.__current = self.__reader(attributes, structure, self.__names)
 
     def __structure_info(self) -> Dict[str, Any]:
