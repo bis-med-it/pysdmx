@@ -25,19 +25,16 @@ def body():
         return f.read()
 
 
-def test_not_found(respx_mock, fmr, query, body):
-    respx_mock.get(query).mock(
-        return_value=httpx.Response(
-            404,
-            content=body,
-        )
-    )
+def test_not_found(respx_mock, fmr, query):
+    msg = "Could not resolve reference to Concept MD:CS(1.0).FOO"
+    respx_mock.get(query).mock(return_value=httpx.Response(404, text=msg))
 
     with pytest.raises(NotFound) as e:
         fmr.get_agencies("BIS")
     assert e.value.title is not None
     assert e.value.description is not None
     assert query in e.value.description
+    assert msg in e.value.description
 
 
 def test_client_error(respx_mock, fmr, query, body):
