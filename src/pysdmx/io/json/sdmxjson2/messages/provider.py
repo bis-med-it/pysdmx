@@ -151,9 +151,10 @@ class JsonMetadataProviderScheme(
         if pas:
             paprs: Dict[str, Set[DataflowRef]] = defaultdict(set)
             for pa in pas:
-                df = self.__get_df_ref(pa.metadataflow)
-                ref = parse_item_urn(pa.metadataProvider)
-                paprs[f"{ref.agency}:{ref.item_id}"].add(df)
+                if pa.metadataflow:
+                    df = self.__get_df_ref(pa.metadataflow)
+                    ref = parse_item_urn(pa.metadataProvider)
+                    paprs[f"{ref.agency}:{ref.item_id}"].add(df)
             provs = [
                 MetadataProvider(
                     id=p.id,

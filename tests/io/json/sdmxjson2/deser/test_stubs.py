@@ -298,9 +298,26 @@ def psa_body():
         return f.read()
 
 
+@pytest.fixture
+def mpsa_body():
+    with open(
+        "tests/io/json/sdmxjson2/deser/samples/orgs/metadata_providers_agreements.json",
+        "rb",
+    ) as f:
+        return f.read()
+
+
 def test_providers_agreements(psa_body):
     res = msgspec.json.Decoder(JsonStructureMessage).decode(psa_body)
     msg = res.to_model()
 
     assert len(msg.get_data_provider_schemes()) == 1
     assert len(msg.get_provision_agreements()) == 1
+
+
+def test_metadata_providers_agreements(mpsa_body):
+    res = msgspec.json.Decoder(JsonStructureMessage).decode(mpsa_body)
+    msg = res.to_model()
+
+    assert len(msg.get_metadata_provider_schemes()) == 1
+    assert len(msg.get_metadata_provision_agreements()) == 1
