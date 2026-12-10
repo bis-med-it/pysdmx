@@ -1,3 +1,4 @@
+import codecs
 import zlib
 from typing import (
     AsyncGenerator,
@@ -6,6 +7,7 @@ from typing import (
     Iterable,
     NoReturn,
     Optional,
+    Tuple,
     Union,
 )
 
@@ -15,6 +17,32 @@ from pysdmx import errors
 
 # First bytes of a gzip stream
 GZIP_MAGIC = b"\x1f\x8b"
+# The error handler that decodes as Windows-1252 the bytes that are not in
+# the encoding of a text
+WINDOWS_1252_FALLBACK = "pysdmx-windows-1252"
+# The character of each byte in Windows-1252, which is ISO 8859-1 but for
+# the characters it has instead of the control ones (e.g. ’ and €), and
+# the character of that code for the five bytes it leaves undefined
+_WINDOWS_1252 = [
+    bytes([b]).decode("cp1252", errors="ignore") or chr(b) for b in range(256)
+]
+
+
+def _windows_1252(error: UnicodeError) -> Tuple[str, int]:
+    """Decodes as Windows-1252 the bytes that are not in the encoding.
+
+    So that ISO 8859-1 text, as in SDMX-EDI messages, is read, even when
+    it is said to be UTF-8, with the characters that Windows-1252 has
+    instead of the control ones of ISO 8859-1 (e.g. ’ and €).
+    """
+    if not isinstance(error, UnicodeDecodeError):  # pragma: no cover
+        # Only used to decode, never to encode
+        raise error
+    undecoded = error.object[error.start : error.end]
+    return "".join(_WINDOWS_1252[b] for b in undecoded), error.end
+
+
+codecs.register_error(WINDOWS_1252_FALLBACK, _windows_1252)
 
 
 def map_httpx_errors(

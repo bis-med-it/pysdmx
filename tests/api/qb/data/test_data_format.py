@@ -3,6 +3,9 @@ from pysdmx.api.qb.data import DataFormat
 
 def test_expected_formats():
     expected = [
+        "application/vnd.sdmx.genericdata+xml;version=2.0",
+        "application/vnd.sdmx.compactdata+xml;version=2.0",
+        "application/vnd.sdmx.structurespecificdata+xml;version=2.0",
         "application/vnd.sdmx.genericdata+xml;version=2.1",
         "application/vnd.sdmx.structurespecificdata+xml;version=2.1",
         "application/vnd.sdmx.generictimeseriesdata+xml;version=2.1",

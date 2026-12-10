@@ -1,14 +1,21 @@
 from msgspec.structs import replace
 
 from pysdmx.errors import Invalid, NotFound
-from pysdmx.model import Reference
+from pysdmx.model import Concept, Reference
 from pysdmx.model.dataflow import (
+    Component,
     Dataflow,
     DataStructureDefinition,
     Schema,
 )
 from pysdmx.model.message import Message
 from pysdmx.util import parse_urn
+
+
+def concept_id(component: Component) -> str:
+    """Returns the id of the concept of a component."""
+    concept = component.concept
+    return concept.id if isinstance(concept, Concept) else concept.item_id
 
 
 def _resolve_dsd(
@@ -41,6 +48,16 @@ def _resolve_dsd(
         ) from None
 
 
+def _with_dsd(schema: Schema, dsd: DataStructureDefinition) -> Schema:
+    """Returns the schema, with the URN of its DSD first in its artefacts.
+
+    As in the schemas of the FMR, so that the DSD of the schema of a
+    Dataflow or a Provision Agreement is known.
+    """
+    urn = f"urn:sdmx:org.sdmx.infomodel.datastructure.{dsd.short_urn}"
+    return replace(schema, artefacts=[urn, *schema.artefacts])
+
+
 def schema_generator(
     message: Message,
     dataset_ref: Reference,
@@ -63,7 +80,7 @@ def schema_generator(
                 f"Missing Dataflow {dataset_ref} in structures message.",
             ) from None
         dsd = _resolve_dsd(dataflow, message, dataset_ref, "Dataflow")
-        return replace(dataflow, structure=dsd).to_schema()
+        return _with_dsd(replace(dataflow, structure=dsd).to_schema(), dsd)
     elif context == "provisionagreement":
         try:
             prov_agree = message.get_provision_agreement(
@@ -89,7 +106,8 @@ def schema_generator(
         dsd = _resolve_dsd(
             dataflow, message, dataset_ref, "Provision Agreement"
         )
-        return prov_agree.to_schema(replace(dataflow, structure=dsd))
+        schema = prov_agree.to_schema(replace(dataflow, structure=dsd))
+        return _with_dsd(schema, dsd)
     else:
         raise Invalid(
             f"Unknown context: {context}",

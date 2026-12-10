@@ -5,6 +5,7 @@ from io import BytesIO
 from typing import Dict, List, Sequence
 
 from lxml import etree
+from sdmxschemas import SDMX_ML_20_MESSAGE_PATH as SCHEMA_PATH_20
 from sdmxschemas import SDMX_ML_21_MESSAGE_PATH as SCHEMA_PATH_21
 from sdmxschemas import SDMX_ML_30_MESSAGE_PATH as SCHEMA_PATH_30
 from sdmxschemas import SDMX_ML_31_MESSAGE_PATH as SCHEMA_PATH_31
@@ -12,9 +13,11 @@ from sdmxschemas import SDMX_ML_31_MESSAGE_PATH as SCHEMA_PATH_31
 from pysdmx.errors import Invalid
 from pysdmx.io.xml.__allowed_lxml_errors import ALLOWED_ERRORS_CONTENT
 
+SCHEMA_ROOT_20 = "http://www.sdmx.org/resources/sdmxml/schemas/v2_0/"
 SCHEMA_ROOT_30 = "http://www.sdmx.org/resources/sdmxml/schemas/v3_0/"
 SCHEMA_ROOT_31 = "http://www.sdmx.org/resources/sdmxml/schemas/v3_1/"
 SCHEMA_PATHS = {
+    "2.0": SCHEMA_PATH_20,
     "2.1": SCHEMA_PATH_21,
     "3.0": SCHEMA_PATH_30,
     "3.1": SCHEMA_PATH_31,
@@ -32,13 +35,15 @@ def sdmx_ml_version(head: str) -> str:
             the version.
 
     Returns:
-        "3.1", "3.0" or "2.1".
+        "3.1", "3.0", "2.0" or "2.1".
     """
     check = head[:1000].lower()
     if SCHEMA_ROOT_31 in check:
         return "3.1"
     if SCHEMA_ROOT_30 in check:
         return "3.0"
+    if SCHEMA_ROOT_20 in check:
+        return "2.0"
     return "2.1"
 
 
