@@ -68,12 +68,15 @@ from pysdmx.model import (
     StructureMap,
     TransformationScheme,
 )
-from pysdmx.model.__base import MaintainableArtefact, Reference
+from pysdmx.model.__base import (
+    ItemReference,
+    MaintainableArtefact,
+    Reference,
+)
 from pysdmx.model.dataset import ActionType, Dataset
 from pysdmx.util import (
     experimental,
     parse_flow_urn,
-    parse_short_urn,
     parse_urn,
 )
 from pysdmx.util._net_utils import BearerAuth, map_httpx_errors
@@ -121,6 +124,31 @@ def _deletion_rank(ref: Reference) -> int:
     service rejects it before anything is deleted.
     """
     return _DELETION_RANK.get(ref.sdmx_type.lower(), -1)
+
+
+def _maintainable_ref(urn: str, title: str, example: str) -> Reference:
+    """Return the reference that the URN of a maintainable artefact gives.
+
+    Args:
+        urn: The URN, short or full.
+        title: The title of the error raised for any other string.
+        example: The short URN that the error gives as an example.
+
+    Raises:
+        errors.Invalid: If ``urn`` is not the URN of a maintainable
+            artefact.
+    """
+    try:
+        ref: Optional[Union[ItemReference, Reference]] = parse_urn(urn)
+    except errors.Invalid:
+        ref = None
+    if not isinstance(ref, Reference):
+        raise errors.Invalid(
+            title,
+            "Expected the URN of a maintainable artefact, like "
+            f"{example!r}; got {urn!r}.",
+        )
+    return ref
 
 
 class SubmissionResult(Struct, frozen=True, repr_omit_defaults=True):
@@ -1343,7 +1371,7 @@ class StatUploader:
         Each artefact is deleted with
         ``DELETE {nsi}/rest/{type}/{agency}/{id}/{version}`` (the type
         segment is the lower-cased SDMX type). Accepts a maintainable
-        artefact, a :class:`~pysdmx.model.Reference`, a short-URN string
+        artefact, a :class:`~pysdmx.model.Reference`, a short or full URN
         (e.g. ``"DataConstraint=MD:CR_A_DF(1.0)"``), or a collection of
         them (a list, a set, ...).
 
@@ -1360,8 +1388,8 @@ class StatUploader:
         dataflow, its DSD and concept scheme.
 
         Args:
-            artefacts: The artefact(s), reference(s) or short URN(s) to
-                delete.
+            artefacts: The artefact(s), reference(s) or URN(s), short or
+                full, to delete.
 
         Deletion is fail-fast: on the first error the exception is
         raised and an indeterminate part of the collection may already
@@ -1376,9 +1404,10 @@ class StatUploader:
 
         Raises:
             errors.Unauthorized: If the token is missing or rejected.
-            errors.Invalid: If the service returns a client error (e.g.
-                a ``409`` because a dependent artefact still references
-                it).
+            errors.Invalid: If a reference is not the URN of a
+                maintainable artefact, or the service returns a client
+                error (e.g. a ``409`` because a dependent artefact still
+                references it).
             errors.NotFound: If the service reports a missing artefact.
                 (Many .Stat NSIs treat DELETE as idempotent and return
                 success for an already-absent artefact instead.)
@@ -1397,14 +1426,11 @@ class StatUploader:
                 if isinstance(item, MaintainableArtefact)
                 else str(item)
             )
-            try:
-                refs.append(parse_short_urn(urn))
-            except errors.Invalid as exc:
-                raise errors.Invalid(
-                    "Invalid artefact reference",
-                    "Expected a short URN like 'Dataflow=MD:DF(1.0)'; "
-                    f"got {urn!r}.",
-                ) from exc
+            refs.append(
+                _maintainable_ref(
+                    urn, "Invalid artefact reference", "Dataflow=MD:DF(1.0)"
+                )
+            )
         responses = []
         for ref in sorted(refs, key=_deletion_rank):
             url = (
@@ -1431,7 +1457,7 @@ class StatUploader:
         as the final teardown step, after the NSI deletions.
 
         Args:
-            dsd: The data structure to clean up, as a short URN
+            dsd: The data structure to clean up, as a short or full URN
                 (e.g. ``"DataStructure=MD:DSD(1.0)"``) or a
                 ``DataStructureDefinition``.
             dataspace: The target data space; defaults to the one set on
@@ -1450,14 +1476,11 @@ class StatUploader:
         """
         space = self._resolve_dataspace(dataspace)
         urn = dsd if isinstance(dsd, str) else dsd.short_urn
-        try:
-            ref = parse_short_urn(urn)
-        except errors.Invalid as exc:
-            raise errors.Invalid(
-                "Invalid data structure reference",
-                "Expected a short URN like 'DataStructure=MD:DSD(1.0)'; "
-                f"got {urn!r}.",
-            ) from exc
+        ref = _maintainable_ref(
+            urn,
+            "Invalid data structure reference",
+            "DataStructure=MD:DSD(1.0)",
+        )
         # /cleanup/dsd takes a multipart form with the data space and the
         # DSD in agency:id(version) form.
         fields: dict[str, Any] = {
