@@ -3,7 +3,7 @@
 import warnings
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Iterable, Optional, Sequence, Union
+from typing import Dict, Iterable, Optional, Sequence, Union
 
 import httpx
 import msgspec
@@ -159,15 +159,8 @@ class RegistryTx(msgspec.Struct, frozen=True):
     data: RegistryTxPayload
 
 
-@experimental
-class RegistryTransactionsClient:
-    """EXPERIMENTAL: Client for accessing FMR registry transactions.
-
-    Args:
-        api_endpoint: The endpoint of the target FMR service.
-        pem: A PEM file for an otherwise untrusted certificate authority.
-        timeout: Seconds to wait for a request. Defaults to 60.
-    """
+class _RegistryTransactionsBase:
+    """The requests and responses of the FMR transactions clients."""
 
     def __init__(
         self,
@@ -194,47 +187,31 @@ class RegistryTransactionsClient:
         endpoint = endpoint.replace("/ws/secure/sdmxapi/rest", "")
         return endpoint
 
-    def __get(self, endpoint: str) -> bytes:
-        with httpx.Client(verify=self._ssl_context) as client:
-            try:
-                response = client.get(endpoint, timeout=self._timeout)
-                response.raise_for_status()
-            except (httpx.RequestError, httpx.HTTPStatusError) as error:
-                map_httpx_errors(error)
-            return response.content
-
-    def list_transactions(
-        self, updated_after: Optional[datetime] = None
-    ) -> Sequence[RegistryTx]:
-        """List transactions that occurred after an optional point in time.
-
-        Args:
-            updated_after: Return only transactions updated after this time.
-                If not provided, return all transactions. A timezone-naive
-                datetime is interpreted as UTC.
-
-        Returns:
-            The transactions returned by the FMR.
-        """
+    def _transactions_url(self, updated_after: Optional[datetime]) -> str:
+        """Return the URL listing the transactions after a point in time."""
         endpoint = f"{self._api_endpoint}/ws/registry/transactions"
         if updated_after is not None:
             if updated_after.tzinfo is None:
                 updated_after = updated_after.replace(tzinfo=timezone.utc)
             timestamp = int(updated_after.timestamp() * 1000)
             endpoint = f"{endpoint}?updatedAfter={timestamp}"
-        return msgspec.json.decode(self.__get(endpoint), type=list[RegistryTx])
+        return endpoint
 
-    def get_transaction(
-        self, transaction_id: str
+    def _transaction_url(self, transaction_id: str) -> str:
+        """Return the URL of the content of a transaction."""
+        return (
+            f"{self._api_endpoint}/ws/registry/transactions/{transaction_id}"
+        )
+
+    @staticmethod
+    def _transactions(content: bytes) -> Sequence[RegistryTx]:
+        """Return the transactions in a response."""
+        return msgspec.json.decode(content, type=list[RegistryTx])
+
+    def _transaction(
+        self, response: bytes, endpoint: str
     ) -> Union[StructureMessage, MetadataMessage]:
-        """Retrieve the content of a registry transaction.
-
-        Args:
-            transaction_id: The identifier of the transaction to retrieve.
-
-        Returns:
-            The SDMX structure or reference metadata message contained in the
-            transaction.
+        """Return the message that a transaction holds.
 
         Raises:
             InternalError: If the transaction content cannot be read as an
@@ -242,10 +219,7 @@ class RegistryTransactionsClient:
         """
         from pysdmx.io.reader import read_sdmx
 
-        endpoint = (
-            f"{self._api_endpoint}/ws/registry/transactions/{transaction_id}"
-        )
-        content = self.__get(endpoint).decode("utf-8", errors="replace")
+        content = response.decode("utf-8", errors="replace")
         try:
             message = read_sdmx(content, validate=False)
         except (Invalid, NotImplemented) as error:
@@ -274,6 +248,151 @@ class RegistryTransactionsClient:
             ),
             {"endpoint": endpoint},
         )
+
+
+@experimental
+class RegistryTransactionsClient(_RegistryTransactionsBase):
+    """EXPERIMENTAL: Client for accessing FMR registry transactions.
+
+    Args:
+        api_endpoint: The endpoint of the target FMR service.
+        pem: A PEM file for an otherwise untrusted certificate authority.
+        timeout: Seconds to wait for a request. Defaults to 60.
+    """
+
+    def _send(
+        self,
+        method: str,
+        url: str,
+        *,
+        auth: Optional[httpx.Auth] = None,
+        headers: Optional[Dict[str, str]] = None,
+        content: Optional[bytes] = None,
+    ) -> bytes:
+        """Send a request and return the body of the response."""
+        with httpx.Client(verify=self._ssl_context) as client:
+            try:
+                response = client.request(
+                    method,
+                    url,
+                    headers=headers,
+                    content=content,
+                    timeout=self._timeout,
+                    auth=auth,
+                )
+                response.raise_for_status()
+            except (httpx.RequestError, httpx.HTTPStatusError) as error:
+                map_httpx_errors(error)
+            return response.content
+
+    def list_transactions(
+        self, updated_after: Optional[datetime] = None
+    ) -> Sequence[RegistryTx]:
+        """List transactions that occurred after an optional point in time.
+
+        Args:
+            updated_after: Return only transactions updated after this time.
+                If not provided, return all transactions. A timezone-naive
+                datetime is interpreted as UTC.
+
+        Returns:
+            The transactions returned by the FMR.
+        """
+        url = self._transactions_url(updated_after)
+        return self._transactions(self._send("GET", url))
+
+    def get_transaction(
+        self, transaction_id: str
+    ) -> Union[StructureMessage, MetadataMessage]:
+        """Retrieve the content of a registry transaction.
+
+        Args:
+            transaction_id: The identifier of the transaction to retrieve.
+
+        Returns:
+            The SDMX structure or reference metadata message contained in the
+            transaction.
+
+        Raises:
+            InternalError: If the transaction content cannot be read as an
+                SDMX structure or reference metadata message.
+        """
+        url = self._transaction_url(transaction_id)
+        return self._transaction(self._send("GET", url), url)
+
+
+@experimental
+class AsyncRegistryTransactionsClient(_RegistryTransactionsBase):
+    """EXPERIMENTAL: Async client for accessing FMR registry transactions.
+
+    It has the methods of :class:`RegistryTransactionsClient`, as
+    coroutines.
+
+    Args:
+        api_endpoint: The endpoint of the target FMR service.
+        pem: A PEM file for an otherwise untrusted certificate authority.
+        timeout: Seconds to wait for a request. Defaults to 60.
+    """
+
+    async def _send(
+        self,
+        method: str,
+        url: str,
+        *,
+        auth: Optional[httpx.Auth] = None,
+        headers: Optional[Dict[str, str]] = None,
+        content: Optional[bytes] = None,
+    ) -> bytes:
+        """Send a request and return the body of the response."""
+        async with httpx.AsyncClient(verify=self._ssl_context) as client:
+            try:
+                response = await client.request(
+                    method,
+                    url,
+                    headers=headers,
+                    content=content,
+                    timeout=self._timeout,
+                    auth=auth,
+                )
+                response.raise_for_status()
+            except (httpx.RequestError, httpx.HTTPStatusError) as error:
+                map_httpx_errors(error)
+            return response.content
+
+    async def list_transactions(
+        self, updated_after: Optional[datetime] = None
+    ) -> Sequence[RegistryTx]:
+        """List transactions that occurred after an optional point in time.
+
+        Args:
+            updated_after: Return only transactions updated after this time.
+                If not provided, return all transactions. A timezone-naive
+                datetime is interpreted as UTC.
+
+        Returns:
+            The transactions returned by the FMR.
+        """
+        url = self._transactions_url(updated_after)
+        return self._transactions(await self._send("GET", url))
+
+    async def get_transaction(
+        self, transaction_id: str
+    ) -> Union[StructureMessage, MetadataMessage]:
+        """Retrieve the content of a registry transaction.
+
+        Args:
+            transaction_id: The identifier of the transaction to retrieve.
+
+        Returns:
+            The SDMX structure or reference metadata message contained in the
+            transaction.
+
+        Raises:
+            InternalError: If the transaction content cannot be read as an
+                SDMX structure or reference metadata message.
+        """
+        url = self._transaction_url(transaction_id)
+        return self._transaction(await self._send("GET", url), url)
 
 
 class RegistryMaintenanceClient(RegistryTransactionsClient):
