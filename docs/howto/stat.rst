@@ -188,6 +188,36 @@ time (``submit_data`` uploads it without complaint). The SDMX *action*
 2.0 ``ACTION`` column, or the SDMX-ML dataset action), not as a request
 parameter.
 
+:class:`pysdmx.api.stat.AsyncStatUploader` takes the same arguments and
+has the same methods, as coroutines: it keeps the event loop free while it
+waits for the services, so that several submissions can be awaited
+together:
+
+.. code-block:: python
+
+    import asyncio
+
+    from pysdmx.api.stat import AsyncStatUploader
+
+    async def upload(datasets):
+        uploader = AsyncStatUploader(
+            nsi_endpoint="https://my.stat/nsi",
+            transfer_endpoint="https://my.stat/transfer/3",
+            dataspace="<data-space>",
+            token=auth.get_token(),
+        )
+        results = await asyncio.gather(
+            *(uploader.submit_data(ds) for ds in datasets)
+        )
+        return await asyncio.gather(
+            *(
+                uploader.submission_status(r.request_id, wait=True)
+                for r in results
+            )
+        )
+
+    finals = asyncio.run(upload([dataset_a, dataset_b]))
+
 .. note::
     :mod:`pysdmx.api.stat.authentication` offers one class per OAuth2
     flow, each taking the realm (authority) URL and exposing

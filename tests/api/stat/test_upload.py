@@ -1,3 +1,4 @@
+import asyncio
 import inspect
 
 import httpx
@@ -6,6 +7,7 @@ import pytest
 
 from pysdmx.api.fmr.maintenance import RegistryMaintenanceClient
 from pysdmx.api.stat import (
+    AsyncStatUploader,
     StatUploader,
     StructureSubmissionResult,
     SubmissionResult,
@@ -701,3 +703,143 @@ def test_submission_result_is_frozen():
     assert isinstance(
         StructureSubmissionResult(success=True), StructureSubmissionResult
     )
+
+
+CREATED = (
+    '<m:Error><m:ErrorMessage code="201">'
+    "<c:Text>Created.</c:Text></m:ErrorMessage></m:Error>"
+)
+
+
+@pytest.fixture
+def async_uploader(token):
+    return AsyncStatUploader(NSI, TRANSFER, dataspace="design", token=token)
+
+
+def _public(cls):
+    return {
+        name: inspect.signature(method)
+        for name, method in inspect.getmembers(cls, inspect.isfunction)
+        if name == "__init__" or not name.startswith("_")
+    }
+
+
+def test_async_uploader_has_the_same_methods():
+    assert _public(AsyncStatUploader) == _public(StatUploader)
+    assert all(
+        inspect.iscoroutinefunction(getattr(AsyncStatUploader, name))
+        for name in _public(AsyncStatUploader)
+        if name != "__init__"
+    )
+
+
+@pytest.mark.asyncio
+async def test_async_submit_and_wait(
+    respx_mock, async_uploader, codelist, dataset
+):
+    respx_mock.post(STRUCT_URL).mock(
+        return_value=httpx.Response(200, text=CREATED)
+    )
+    respx_mock.post(IMPORT_URL).mock(
+        return_value=httpx.Response(200, json={"requestId": 7})
+    )
+    respx_mock.post(STATUS_URL).mock(
+        side_effect=[
+            httpx.Response(200, json={"executionStatus": "InProgress"}),
+            httpx.Response(
+                200,
+                json={"executionStatus": "Completed", "outcome": "Success"},
+            ),
+        ]
+    )
+
+    result = await async_uploader.submit(codelist, dataset)
+    status = await async_uploader.submission_status("7", wait=True, interval=0)
+
+    assert result.request_id == 7
+    assert status.execution_status == "Completed"
+    assert [str(c.request.url) for c in respx_mock.calls] == [
+        STRUCT_URL,
+        IMPORT_URL,
+        STATUS_URL,
+        STATUS_URL,
+    ]
+
+
+@pytest.mark.asyncio
+async def test_async_data_submissions_run_together(
+    respx_mock, async_uploader, dataset
+):
+    route = respx_mock.post(IMPORT_URL).mock(
+        return_value=httpx.Response(200, json={"requestId": 7})
+    )
+
+    results = await asyncio.gather(
+        async_uploader.submit_data(dataset),
+        async_uploader.submit_data(dataset, dataspace="other"),
+    )
+
+    assert [r.request_id for r in results] == [7, 7]
+    assert route.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_async_teardown(respx_mock, async_uploader, codelist, dataset):
+    respx_mock.post(STRUCT_URL).mock(
+        return_value=httpx.Response(200, text=CREATED)
+    )
+    respx_mock.post(IMPORT_URL).mock(
+        return_value=httpx.Response(200, json={"requestId": 9})
+    )
+    respx_mock.delete(url__startswith=f"{NSI}/rest/").mock(
+        return_value=httpx.Response(200, text="x")
+    )
+    respx_mock.delete(f"{TRANSFER}/cleanup/dsd").mock(
+        return_value=httpx.Response(200, json={"success": True})
+    )
+
+    put = await async_uploader.put_structures(codelist)
+    deleted = await async_uploader.delete_data(dataset)
+    removed = await async_uploader.delete_structure(
+        [codelist, "Dataflow=TEST:DF(1.0)"]
+    )
+    cleaned = await async_uploader.cleanup_dsd("DataStructure=TEST:DSD(1.0)")
+
+    assert put.success is True
+    assert deleted.request_id == 9
+    assert [r.success for r in removed] == [True, True]
+    assert cleaned.success is True
+    assert [(c.request.method, str(c.request.url)) for c in respx_mock.calls][
+        2:
+    ] == [
+        ("DELETE", f"{NSI}/rest/dataflow/TEST/DF/1.0"),
+        ("DELETE", f"{NSI}/rest/codelist/TEST/CL_TEST/1.0"),
+        ("DELETE", f"{TRANSFER}/cleanup/dsd"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_async_submission_status_sleeps_without_blocking(
+    respx_mock, async_uploader, mocker
+):
+    respx_mock.post(STATUS_URL).mock(
+        return_value=httpx.Response(
+            200, json={"executionStatus": "InProgress"}
+        )
+    )
+    sleep = mocker.patch("asyncio.sleep", new=mocker.AsyncMock())
+
+    status = await async_uploader.submission_status(
+        "7", wait=True, interval=5.0, attempts=2
+    )
+
+    assert status.execution_status == "InProgress"
+    assert sleep.await_args_list == [mocker.call(5.0)] * 2
+
+
+@pytest.mark.asyncio
+async def test_async_send_maps_errors(respx_mock, async_uploader):
+    respx_mock.post(STATUS_URL).mock(return_value=httpx.Response(500))
+
+    with pytest.raises(InternalError):
+        await async_uploader.submission_status("7")
