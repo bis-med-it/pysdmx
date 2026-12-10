@@ -1,5 +1,6 @@
 """Processes the input that comes into read_sdmx function."""
 
+import codecs
 import contextlib
 import csv
 import gzip
@@ -34,6 +35,22 @@ ROOT_ELEMENT = re.compile(r"<(?![?!])(?:[\w.-]+:)?([\w.-]+)")
 READ_CHUNK_CHARS = 65536
 # Seconds to wait for each network operation when reading from a URL
 URL_TIMEOUT = 600.0
+# The error handler that decodes the bytes that are not UTF-8
+LATIN_1_FALLBACK = "pysdmx-latin-1"
+
+
+def __latin_1(error: UnicodeError) -> Tuple[str, int]:
+    """Decodes the bytes that are not UTF-8 as ISO 8859-1.
+
+    So that ISO 8859-1 text, as in SDMX-EDI messages, is read.
+    """
+    if not isinstance(error, UnicodeDecodeError):  # pragma: no cover
+        # Only used to decode, never to encode
+        raise error
+    return error.object[error.start : error.end].decode("latin-1"), error.end
+
+
+codecs.register_error(LATIN_1_FALLBACK, __latin_1)
 
 
 def __remove_bom(input_string: str) -> str:
@@ -226,7 +243,9 @@ def __binary_chunks(data: BinaryIO) -> Generator[str, None, None]:
     binary: Union[BinaryIO, gzip.GzipFile] = data
     if magic == GZIP_MAGIC:
         binary = gzip.GzipFile(fileobj=data)
-    with TextIOWrapper(binary, encoding="utf-8-sig", errors="replace") as f:
+    with TextIOWrapper(
+        binary, encoding="utf-8-sig", errors=LATIN_1_FALLBACK
+    ) as f:
         yield from __read_text(f)
 
 
@@ -409,10 +428,11 @@ def stream_sdmx(
 ) -> Tuple[Generator[str, None, None], Format]:
     """Processes the input that comes into read_sdmx, as a stream of text.
 
-    The text is decoded as in process_string_to_read. The format of an
-    SDMX-ML or SDMX-CSV message is detected from its first characters or
-    lines, without reading the rest of it; any other input is read whole to
-    detect its format.
+    A file or a BytesIO is decoded as UTF-8, or ISO 8859-1 for the bytes
+    that are not UTF-8. The format of an SDMX-ML, SDMX-CSV or SDMX-EDI
+    message is detected from its first characters or lines, without
+    reading the rest of it; any other input is read whole to detect its
+    format.
 
     Args:
         sdmx_document: Path to file, URL, or string.

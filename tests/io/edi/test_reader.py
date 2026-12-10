@@ -71,6 +71,25 @@ def test_read_chapter_13_1():
     assert last.tolist() == ["3.33", "F", "C"]
 
 
+def test_read_chapter_13_2():
+    (ds,) = read_sdmx(SAMPLES / "ch13_attributes.edi").data
+
+    # No attribute is for a series or period with data, so each one adds
+    # a row after the 17 observations
+    assert len(ds.data) == 21
+    attributes = ["TITLE", "UNIT", "UNIT_MULT", "COLLECTION", "OBS_COM"]
+    assert ds.data.iloc[:17][attributes].isna().values.all()
+    added = ds.data.iloc[17:][["SERIES_KEY", "TIME_PERIOD", *attributes]]
+    comment = "Test virtual observation comment"
+    assert added.fillna("-").values.tolist() == [
+        # A sibling group, without the frequency
+        [".BE.N.1.379.3", "-", "Test virtual title", "BEF", "6", "-", "-"],
+        ["M.BE.S.2.379.3", "-", "-", "-", "-", "2", "-"],
+        ["M.BE.N.2.379.2", "-", "-", "-", "-", "C", "-"],
+        ["M.BE.N.4.379.3", "1997-05", "-", "-", "-", "-", comment],
+    ]
+
+
 def test_time_formats():
     message = read_sdmx(
         _interchange(
@@ -135,6 +154,7 @@ def test_nsi_daily_layout():
         "0.9117",
         "0.9107",
     ]
+    assert ds.data["DECIMALS"].tolist() == ["4"] * 4
 
 
 def test_read_bis():
@@ -142,17 +162,58 @@ def test_read_bis():
 
     (ds,) = message.data
     assert ds.short_urn == "DataStructure=BIS:BIS_CBPOL(~)"
+    assert ds.attributes == {"UNIT_MEASURE": "368", "UNIT_MULT": "0"}
     observations = ["SERIES_KEY", "TIME_PERIOD", "OBS_VALUE", "OBS_STATUS"]
     assert ds.data[[*observations, "OBS_CONF"]].values.tolist() == [
         ["M.BR", "2026-10", "13.75", "A", "F"],
         ["M.BR", "2026-11", "13.75", "A", "F"],
     ]
+    series = ds.data.drop(columns=[*observations, "OBS_CONF"])
+    first, second = series.to_dict("records")
+    # The attributes of the series are on each of its rows
+    assert first == second
+    assert first["DECIMALS"] == "4"
+    assert first["SOURCE_REF"] == "Central Bank of Brazil"
+    assert first["TITLE"] == (
+        " Central bank policy rates - Brazil - Monthly - End of period"
+    )
+    # Its components are joined, and the released ":" are kept
+    assert first["COMPILATION"] == (
+        "From 5 Mar 1999 onwards Central Bank target, money market (SELIC) "
+        "overnight rate; from 1 Jul 1996 to 4 Mar 1999: Central Bank "
+        "official rediscount rate; from 4 Jun 1986 to 30 Jun 1996: official "
+        "market intervention rate, representative rate."
+    )
+    # Two FTX segments, joined, and ISO 8859-1 characters that are not
+    # UTF-8
+    assert first["SUPP_INFO_BREAKS"] == (
+        "This rate can be considered the official policy rate as from 5 Mar "
+        "1999. From Jul 1996 to 4 Mar 1999, the TBC rate (basic interest "
+        "rate) was used; from Mar 1999 onwards, the TARGET for the SELIC rate "
+        "was used, which defines a threshold for the open market operations. "
+        "The SELIC rate is a daily interest rate for overnight interbank "
+        "loans collateralised by government bonds (overnight federal funds) "
+        "registered and traded at the SELIC (Sistema Especial de Liquidação "
+        "e Custódia - Special System for Settlement and Custody)."
+    )
 
     # The text in chunks that end with a release character, so that
     # each one is apart from the character it releases, as UNA is split
     text = (SAMPLES / "bis_br.edi").read_text(encoding="latin-1")
     _, (read,) = read_stream(re.split(r"(?<=\?)", text))
     pd.testing.assert_frame_equal(read.data, ds.data)
+
+
+def test_read_unicef_groups():
+    (ds,) = read_sdmx(SAMPLES / "unicef.edi").data
+
+    # The groups leave the values of two or three dimensions empty, and
+    # each of them is sent several times
+    assert len(ds.data) == 12
+    assert set(ds.data["DATA_SOURCE"]) == {"UN_IGME"}
+    assert set(ds.data["UNIT_MEASURE"]) == {"D_PER_1000_B"}
+    bounds = ds.data.set_index(["SERIES_KEY", "TIME_PERIOD"])["LOWER_BOUND"]
+    assert bounds["AFG.CME_MRY0T4._T._T", "2023"] == "42.017225586058"
 
 
 def test_delete_message():
@@ -162,25 +223,32 @@ def test_delete_message():
                 "ARR++M:BE:X:199201:610'"
                 "ARR++M:BE:X:199203199204:710'"
                 "ARR++M:BE:Y'"
-                "ARR++:BE:Z'",
+                "ARR++:BE:Z'"
+                "FNS+Attributes:10'REL+Z01+4'ARR+3+M:BE:Y'IDE+Z11+TITLE'",
                 sts="6",
             ),
-            _message("ARR+0'", sts="6"),
+            _message(
+                "ARR+0'FNS+Attributes:10'REL+Z01+1'ARR+0'IDE+Z11+NOTE'",
+                sts="6",
+            ),
         )
     )
 
     deletions, data_set = message.data
     assert deletions.action == ActionType.Delete
-    assert deletions.data.columns.tolist() == ["SERIES_KEY", "TIME_PERIOD"]
-    assert deletions.data.fillna("").values.tolist() == [
-        ["M.BE.X", "1992-01"],
-        ["M.BE.X", "1992-03"],
-        ["M.BE.X", "1992-04"],
-        ["M.BE.Y", ""],
-        [".BE.Z", ""],
+    columns = ["SERIES_KEY", "TIME_PERIOD", "TITLE"]
+    assert deletions.data.columns.tolist() == columns
+    assert deletions.data.fillna("-").values.tolist() == [
+        ["M.BE.X", "1992-01", "-"],
+        ["M.BE.X", "1992-03", "-"],
+        ["M.BE.X", "1992-04", "-"],
+        # The series and its title
+        ["M.BE.Y", "-", ""],
+        [".BE.Z", "-", "-"],
     ]
     assert data_set.action == ActionType.Delete
     assert data_set.data.empty
+    assert data_set.attributes == {"NOTE": ""}
 
 
 @pytest.mark.parametrize(

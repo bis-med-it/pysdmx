@@ -5,6 +5,7 @@ Only data messages are read.
 """
 
 from datetime import datetime, timezone
+from itertools import chain
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 import pandas as pd
@@ -52,6 +53,14 @@ def _split(
     return components, "", "", []
 
 
+def _in_group(group: List[str], series: str) -> bool:
+    """Whether a series is in a group, whose empty values match any."""
+    values = series.split(".")
+    return len(values) == len(group) and all(
+        not g or g == v for g, v in zip(group, values)
+    )
+
+
 def _header(segment: Segment) -> Header:
     """Returns the header of the message, from the UNB segment."""
     # The date and time have no time zone, so they are taken as UTC
@@ -75,8 +84,17 @@ class _Message:
         self.__key_family = ""
         self.__action = ActionType.Replace
         self.__missing = "-"
-        self.__attributes = False
         self.__rows: List[Dict[str, str]] = []
+        self.__dataset_attributes: Dict[str, str] = {}
+        # The rows of each series and of each observation, once the
+        # attributes are read
+        self.__series: Dict[str, List[Dict[str, str]]] = {}
+        self.__observations: Dict[Tuple[str, str], Dict[str, str]] = {}
+        # The level, the rows (or data set) and the id of the attribute
+        # that the attribute segments are for
+        self.__level = ""
+        self.__targets: List[Dict[str, str]] = []
+        self.__id = ""
         self.__read: Dict[str, Callable[[Segment], None]] = {
             "BGM": self.__bgm,
             "NAD": self.__nad,
@@ -90,7 +108,7 @@ class _Message:
     def read(self, segment: Segment) -> None:
         """Reads a segment of the message."""
         read = self.__read.get(segment[0][0])
-        if read is not None and not self.__attributes:
+        if read is not None:
             read(segment)
 
     def dataset(self) -> PandasDataset:
@@ -98,6 +116,7 @@ class _Message:
         return PandasDataset(
             structure=f"DataStructure={self.__agency}:{self.__key_family}(~)",
             data=pd.DataFrame(self.__rows),
+            attributes=self.__dataset_attributes,
             action=self.__action,
         )
 
@@ -129,7 +148,78 @@ class _Message:
             self.__missing = _value(segment, 1, 3)
 
     def __fns(self, segment: Segment) -> None:
-        self.__attributes = True
+        # The attribute section, which follows all the data
+        for row in self.__rows:
+            self.__index(row)
+        self.__read = {
+            "REL": self.__rel,
+            "ARR": self.__attachment,
+            "IDE": self.__attribute,
+            "CDV": self.__code,
+            "FTX": self.__text,
+        }
+
+    def __index(self, row: Dict[str, str]) -> None:
+        series = row["SERIES_KEY"]
+        self.__series.setdefault(series, []).append(row)
+        if "TIME_PERIOD" in row:
+            self.__observations[series, row["TIME_PERIOD"]] = row
+
+    def __add(self, row: Dict[str, str]) -> Dict[str, str]:
+        # A row for attributes of a series or observation without data
+        self.__rows.append(row)
+        self.__index(row)
+        return row
+
+    def __rel(self, segment: Segment) -> None:
+        # 1 for the data set, 4 for series or groups, 5 for observations
+        self.__level = _value(segment, 2)
+
+    def __attachment(self, segment: Segment) -> None:
+        if self.__level == "1":
+            self.__targets = [self.__dataset_attributes]
+        elif self.__level == "5":
+            *key, period, code = segment[2]
+            series = ".".join(key)
+            self.__targets = [
+                self.__observations.get((series, p))
+                or self.__add({"SERIES_KEY": series, "TIME_PERIOD": p})
+                for p in periods(period, code)
+            ]
+        else:
+            self.__targets = self.__group(segment[2])
+
+    def __group(self, key: List[str]) -> List[Dict[str, str]]:
+        # The rows of a series, or of the series of a group, whose key
+        # has empty values for the dimensions it does not fix
+        series = ".".join(key)
+        if "" in key:
+            rows = [
+                row
+                for name, rows in self.__series.items()
+                if _in_group(key, name)
+                for row in rows
+            ]
+        else:
+            rows = self.__series.get(series, [])
+        return rows or [self.__add({"SERIES_KEY": series})]
+
+    def __attribute(self, segment: Segment) -> None:
+        # Without a value after it, as in a delete message, it is empty
+        self.__id = _value(segment, 2)
+        for target in self.__targets:
+            target[self.__id] = ""
+
+    def __code(self, segment: Segment) -> None:
+        for target in self.__targets:
+            target[self.__id] = _value(segment, 1)
+
+    def __text(self, segment: Segment) -> None:
+        # A text may be split in components, and in several FTX segments,
+        # anywhere, even within a word, so they are joined as they are
+        text = "".join(chain.from_iterable(segment[4:5]))
+        for target in self.__targets:
+            target[self.__id] = target.get(self.__id, "") + text
 
     def __arr(self, segment: Segment) -> None:
         if _value(segment, 1) == "0":
@@ -178,9 +268,15 @@ def read_stream(
       ``OBS_STATUS``, ``OBS_CONF`` and ``OBS_PRE_BREAK`` columns, the
       periods in their SDMX form (e.g. ``2026-01``). A missing value
       (``-``) is ``NaN``, and an observation not reported has no row.
+    - The attributes of the data set are in its ``attributes``, and the
+      others in columns, on the rows of their series or observation. An
+      attribute of a group, whose key leaves some values empty, is on
+      the rows of every series with its other values. An attribute of a
+      series or observation without data has a row of its own.
     - In a delete message, a row without ``TIME_PERIOD`` deletes a
       series (or the group of those with the same values for the other
-      dimensions, when a value of the key is empty).
+      dimensions, when a value of the key is empty), and the attributes
+      to delete have an empty value.
 
     Args:
         chunks: The text of the interchange, in chunks.
