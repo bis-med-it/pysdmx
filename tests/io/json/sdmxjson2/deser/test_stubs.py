@@ -1,3 +1,4 @@
+import msgspec
 import pytest
 
 from pysdmx.io.json.sdmxjson2.messages.agency import JsonAgencyScheme
@@ -41,6 +42,7 @@ from pysdmx.io.json.sdmxjson2.messages.provider import (
     JsonMetadataProviderScheme,
 )
 from pysdmx.io.json.sdmxjson2.messages.report import JsonMetadataReport
+from pysdmx.io.json.sdmxjson2.messages.structure import JsonStructureMessage
 from pysdmx.io.json.sdmxjson2.messages.vtl import (
     JsonCustomTypeScheme,
     JsonNamePersonalisationScheme,
@@ -285,3 +287,20 @@ def test_stub(
     assert artefact.version == "1.0"
     assert artefact.is_external_reference is True
     assert artefact.structure_url == _STUB_URL
+
+
+@pytest.fixture
+def psa_body():
+    with open(
+        "tests/io/json/sdmxjson2/deser/samples/orgs/providers_agreements.json",
+        "rb",
+    ) as f:
+        return f.read()
+
+
+def test_providers_agreements(psa_body):
+    res = msgspec.json.Decoder(JsonStructureMessage).decode(psa_body)
+    msg = res.to_model()
+
+    assert len(msg.get_data_provider_schemes()) == 1
+    assert len(msg.get_provision_agreements()) == 1

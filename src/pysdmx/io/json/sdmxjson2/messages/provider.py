@@ -43,9 +43,10 @@ class JsonDataProviderScheme(ItemSchemeType, frozen=True, omit_defaults=True):
         if pas:
             paprs: Dict[str, Set[DataflowRef]] = defaultdict(set)
             for pa in pas:
-                df = self.__get_df_ref(pa.dataflow)
-                ref = parse_item_urn(pa.dataProvider)
-                paprs[f"{ref.agency}:{ref.item_id}"].add(df)
+                if pa.dataflow:
+                    df = self.__get_df_ref(pa.dataflow)
+                    ref = parse_item_urn(pa.dataProvider)
+                    paprs[f"{ref.agency}:{ref.item_id}"].add(df)
             provs = [
                 DataProvider(
                     id=p.id,
