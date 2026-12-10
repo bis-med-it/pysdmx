@@ -3,13 +3,24 @@
 import warnings
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple, Union
+from typing import (
+    Dict,
+    Iterable,
+    List,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+    cast,
+)
 
 import httpx
 import msgspec
 
 from pysdmx.errors import InternalError, Invalid, NotImplemented, Unauthorized
+from pysdmx.io.format import Format
 from pysdmx.io.json.sdmxjson2.writer import serializers
+from pysdmx.io.writer import write_sdmx
 from pysdmx.model import AvailabilityConstraint, MetadataReport
 from pysdmx.model.__base import (
     ItemReference,
@@ -267,7 +278,7 @@ class RegistryTransactionsClient(_RegistryTransactionsBase):
         *,
         auth: Optional[httpx.Auth] = None,
         headers: Optional[Dict[str, str]] = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[str, bytes]] = None,
     ) -> bytes:
         """Send a request and return the body of the response."""
         with httpx.Client(verify=self._ssl_context) as client:
@@ -341,7 +352,7 @@ class AsyncRegistryTransactionsClient(_RegistryTransactionsBase):
         *,
         auth: Optional[httpx.Auth] = None,
         headers: Optional[Dict[str, str]] = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[str, bytes]] = None,
     ) -> bytes:
         """Send a request and return the body of the response."""
         async with httpx.AsyncClient(verify=self._ssl_context) as client:
@@ -468,28 +479,14 @@ class _RegistryMaintenanceBase(_RegistryTransactionsBase):
 
         return httpx.BasicAuth(self._user, self._password)  # type: ignore[arg-type]
 
-    def _post_request(
-        self,
-        message: Union[MetadataMessage, StructureMessage],
-        action: StructureAction,
-    ) -> Tuple[str, Dict[str, str], bytes]:
-        """Return the URL, the headers and the body uploading a message."""
-        if isinstance(message, MetadataMessage):
-            url = f"{self._api_endpoint}/ws/secure/sdmx/v2/metadata"
-            serializer = serializers.metadata_message
-        else:
-            url = f"{self._api_endpoint}/ws/secure/sdmxapi/rest"
-            serializer = serializers.structure_message
-        headers = {"Content-Type": "application/text", "Action": action.value}
-        body = self._encoder.encode(serializer.from_model(message))
-        return url, headers, body
-
-    def _structures_message(
+    def _structures_request(
         self,
         artefacts: Sequence[MaintainableArtefact],
         header: Optional[Header],
-    ) -> StructureMessage:
-        """Return the message uploading the maintainable artefacts.
+        action: StructureAction,
+        structure_format: Format,
+    ) -> Tuple[str, Dict[str, str], str]:
+        """Return the URL, the headers and the body uploading structures.
 
         Warns:
             UserWarning: If ``artefacts`` contains availability constraints,
@@ -509,8 +506,39 @@ class _RegistryMaintenanceBase(_RegistryTransactionsBase):
                 UserWarning,
                 stacklevel=3,
             )
-        return StructureMessage(
-            header=header or Header(), structures=structures
+        body = cast(
+            str,
+            write_sdmx(
+                structures,
+                structure_format,
+                header=header or Header(),
+                prettyprint=False,
+            ),
+        )
+        # The FMR does not accept the SDMX media types as Content-Type
+        xml = "+xml" in structure_format.value
+        headers = {
+            "Content-Type": "application/xml" if xml else "application/json",
+            "Action": action.value,
+        }
+        return f"{self._api_endpoint}/ws/secure/sdmxapi/rest", headers, body
+
+    def _reports_request(
+        self,
+        reports: Sequence[MetadataReport],
+        header: Optional[Header],
+        action: StructureAction,
+    ) -> Tuple[str, Dict[str, str], bytes]:
+        """Return the URL, the headers and the body uploading reports."""
+        message = MetadataMessage(header=header or Header(), reports=reports)
+        body = self._encoder.encode(
+            serializers.metadata_message.from_model(message)
+        )
+        headers = {"Content-Type": "application/json", "Action": action.value}
+        return (
+            f"{self._api_endpoint}/ws/secure/sdmx/v2/metadata",
+            headers,
+            body,
         )
 
     def _deletion_urls(self, artefacts: _Artefacts) -> List[str]:
@@ -574,6 +602,7 @@ class RegistryMaintenanceClient(
         artefacts: Sequence[MaintainableArtefact],
         header: Optional[Header] = None,
         action: StructureAction = StructureAction.Replace,
+        structure_format: Format = Format.STRUCTURE_SDMX_JSON_2_0_0,
     ) -> None:
         """EXPERIMENTAL: Upload SDMX structures to the FMR.
 
@@ -590,14 +619,23 @@ class RegistryMaintenanceClient(
                 supplied, pysdmx will generate one for you.
             action: How to apply the changes in case of already existing
                 structures.
+            structure_format: The SDMX structure format the structures are
+                sent in. SDMX-ML formats are sent as ``application/xml``
+                and need the ``pysdmx[xml]`` extra; SDMX-JSON formats are
+                sent as ``application/json``.
+
+        Raises:
+            Invalid: If the structures cannot be written in
+                ``structure_format``, or the FMR rejects them.
 
         Warns:
             UserWarning: If ``artefacts`` contains availability constraints.
                 They are not maintainable artefacts and, therefore, they
                 are not meant to be stored in the FMR, so they are skipped.
         """
-        message = self._structures_message(artefacts, header)
-        url, headers, body = self._post_request(message, action)
+        url, headers, body = self._structures_request(
+            artefacts, header, action, structure_format
+        )
         self._send(
             "POST", url, auth=self._auth(), headers=headers, content=body
         )
@@ -620,8 +658,7 @@ class RegistryMaintenanceClient(
             action: How to apply the changes in case of already existing
                 structures.
         """
-        message = MetadataMessage(header=header or Header(), reports=reports)
-        url, headers, body = self._post_request(message, action)
+        url, headers, body = self._reports_request(reports, header, action)
         self._send(
             "POST", url, auth=self._auth(), headers=headers, content=body
         )
@@ -703,6 +740,7 @@ class AsyncRegistryMaintenanceClient(
         artefacts: Sequence[MaintainableArtefact],
         header: Optional[Header] = None,
         action: StructureAction = StructureAction.Replace,
+        structure_format: Format = Format.STRUCTURE_SDMX_JSON_2_0_0,
     ) -> None:
         """EXPERIMENTAL: Upload SDMX structures to the FMR.
 
@@ -719,14 +757,23 @@ class AsyncRegistryMaintenanceClient(
                 supplied, pysdmx will generate one for you.
             action: How to apply the changes in case of already existing
                 structures.
+            structure_format: The SDMX structure format the structures are
+                sent in. SDMX-ML formats are sent as ``application/xml``
+                and need the ``pysdmx[xml]`` extra; SDMX-JSON formats are
+                sent as ``application/json``.
+
+        Raises:
+            Invalid: If the structures cannot be written in
+                ``structure_format``, or the FMR rejects them.
 
         Warns:
             UserWarning: If ``artefacts`` contains availability constraints.
                 They are not maintainable artefacts and, therefore, they
                 are not meant to be stored in the FMR, so they are skipped.
         """
-        message = self._structures_message(artefacts, header)
-        url, headers, body = self._post_request(message, action)
+        url, headers, body = self._structures_request(
+            artefacts, header, action, structure_format
+        )
         await self._send(
             "POST", url, auth=self._auth(), headers=headers, content=body
         )
@@ -749,8 +796,7 @@ class AsyncRegistryMaintenanceClient(
             action: How to apply the changes in case of already existing
                 structures.
         """
-        message = MetadataMessage(header=header or Header(), reports=reports)
-        url, headers, body = self._post_request(message, action)
+        url, headers, body = self._reports_request(reports, header, action)
         await self._send(
             "POST", url, auth=self._auth(), headers=headers, content=body
         )

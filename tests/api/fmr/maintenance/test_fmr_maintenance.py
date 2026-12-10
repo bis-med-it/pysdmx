@@ -11,6 +11,8 @@ from pysdmx.api.fmr.maintenance import (
     RegistryMaintenanceClient,
     StructureAction,
 )
+from pysdmx.io import read_sdmx
+from pysdmx.io.format import Format
 from pysdmx.io.json.sdmxjson2.messages import (
     JsonMetadataMessage,
     JsonStructureMessage,
@@ -133,6 +135,7 @@ def test_structure_maintenance(
     assert "Authorization" in request.headers
     expected = __compute_pwd(user, pwd)
     assert request.headers["Authorization"] == expected
+    assert request.headers["Content-Type"] == "application/json"
 
     # Check content
     msg = (
@@ -198,6 +201,7 @@ def test_report_maintenance(
     assert "Authorization" in request.headers
     expected = __compute_pwd(user, pwd)
     assert request.headers["Authorization"] == expected
+    assert request.headers["Content-Type"] == "application/json"
 
     # Check content
     msg = (
@@ -438,6 +442,25 @@ def test_structure_maintenance_only_availability_constraints(
     assert respx_mock.calls.call_count == 0
 
 
+@pytest.mark.xml
+def test_structure_maintenance_sdmx_ml(
+    respx_mock, end_point_in, end_point_out_structure, user, pwd
+):
+    # SDMX-ML 2.1 keeps the finality of a structure with a two-part version
+    cd = Code("A", name="Code A")
+    cl = Codelist("CL", agency="TEST", name="CL", is_final=True, items=(cd,))
+    respx_mock.post(end_point_out_structure).mock(
+        return_value=httpx.Response(200)
+    )
+    client = RegistryMaintenanceClient(end_point_in, user, pwd)
+
+    client.put_structures([cl], structure_format=Format.STRUCTURE_SDMX_ML_2_1)
+
+    request = respx_mock.calls[0].request
+    assert request.headers["Content-Type"] == "application/xml"
+    assert read_sdmx(request.content.decode()).structures[0].is_final is True
+
+
 def test_delete_structures_dependents_first(
     respx_mock, structure, end_point_in, end_point_out_structure, user, pwd
 ):
@@ -531,6 +554,7 @@ async def test_async_maintenance(
     request = respx_mock.calls[0].request
     assert request.headers["Action"] == "Merge"
     assert request.headers["Authorization"] == f"Bearer {access_token}"
+    assert request.headers["Content-Type"] == "application/json"
     assert [
         (c.request.method, str(c.request.url)) for c in respx_mock.calls
     ] == [
