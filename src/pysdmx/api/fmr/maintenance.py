@@ -11,13 +11,17 @@ import msgspec
 from pysdmx.errors import InternalError, Invalid, NotImplemented, Unauthorized
 from pysdmx.io.json.sdmxjson2.writer import serializers
 from pysdmx.model import AvailabilityConstraint, MetadataReport
-from pysdmx.model.__base import MaintainableArtefact, Reference
+from pysdmx.model.__base import (
+    ItemReference,
+    MaintainableArtefact,
+    Reference,
+)
 from pysdmx.model.message import (
     Header,
     MetadataMessage,
     StructureMessage,
 )
-from pysdmx.util import experimental, parse_short_urn
+from pysdmx.util import experimental, parse_urn
 from pysdmx.util._net_utils import BearerAuth, map_httpx_errors
 
 # The types of structures that the FMR holds, in the order in which they
@@ -470,8 +474,10 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
         Each artefact is deleted with
         ``DELETE {fmr}/ws/secure/sdmxapi/rest/{type}/{agency}/{id}/{version}``
         (the type is the lower-cased SDMX type). Accepts a maintainable
-        artefact, a :class:`~pysdmx.model.Reference`, a short URN (e.g.
-        ``"Codelist=MD:CL_FREQ(1.0)"``), or a collection of them.
+        artefact, a :class:`~pysdmx.model.Reference`, a URN, either short
+        (e.g. ``"Codelist=MD:CL_FREQ(1.0)"``) or full (e.g.
+        ``"urn:sdmx:org.sdmx.infomodel.codelist.Codelist=MD:CL_FREQ(1.0)"``),
+        or a collection of them.
 
         A collection may be given in any order: the artefacts are deleted
         **dependents first**, following a fixed order of types
@@ -486,13 +492,14 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
         and the artefacts before it have already been deleted.
 
         Args:
-            artefacts: The artefact(s), reference(s) or short URN(s) to
-                delete.
+            artefacts: The artefact(s), reference(s) or URN(s), short or
+                full, to delete.
 
         Raises:
-            Invalid: If a reference is not a short URN, or the FMR refuses
-                a deletion (e.g. because another structure still references
-                the artefact): the message gives the FMR's explanation.
+            Invalid: If a reference is not the URN of a maintainable
+                artefact, or the FMR refuses a deletion (e.g. because
+                another structure still references the artefact): the
+                message gives the FMR's explanation.
             Unauthorized: If the credentials are rejected.
             InternalError: If the FMR returns a server error.
             Unavailable: If the FMR cannot be reached.
@@ -510,13 +517,16 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
                 else str(item)
             )
             try:
-                refs.append(parse_short_urn(urn))
-            except Invalid as exc:
+                ref: Optional[Union[ItemReference, Reference]] = parse_urn(urn)
+            except Invalid:
+                ref = None
+            if not isinstance(ref, Reference):
                 raise Invalid(
                     "Invalid artefact reference",
-                    "Expected a short URN like 'Codelist=MD:CL_FREQ(1.0)'; "
-                    f"got {urn!r}.",
-                ) from exc
+                    "Expected the URN of a maintainable artefact, like "
+                    f"'Codelist=MD:CL_FREQ(1.0)'; got {urn!r}.",
+                )
+            refs.append(ref)
         endpoint = f"{self._api_endpoint}/ws/secure/sdmxapi/rest"
         with httpx.Client(verify=self._ssl_context) as client:
             auth = self.__build_auth()

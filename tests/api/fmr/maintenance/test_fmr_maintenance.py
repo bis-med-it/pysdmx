@@ -440,6 +440,7 @@ def test_delete_structures_dependents_first(
     client.delete_structure(
         [
             structure,
+            "urn:sdmx:org.sdmx.infomodel.datastructure."
             "DataStructure=TEST:DSD(1.0)",
             Reference(
                 sdmx_type="Dataflow", agency="TEST", id="DF", version="1.0"
@@ -474,8 +475,9 @@ def test_delete_structure_refused(
     assert respx_mock.calls.call_count == 1
 
 
-def test_delete_structure_invalid_reference(end_point_in, user, pwd):
+@pytest.mark.parametrize("urn", ["CL_TEST", "Code=TEST:CL_TEST(1.0).A"])
+def test_delete_structure_invalid_reference(urn, end_point_in, user, pwd):
     client = RegistryMaintenanceClient(end_point_in, user, pwd)
 
-    with pytest.raises(errors.Invalid, match="Expected a short URN"):
-        client.delete_structure("CL_TEST")
+    with pytest.raises(errors.Invalid, match="Expected the URN"):
+        client.delete_structure(urn)
