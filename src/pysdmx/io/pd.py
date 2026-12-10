@@ -144,7 +144,7 @@ class PandasDataset(Dataset, frozen=False, kw_only=True):
         order = sorted(dimensions, key=lambda d: d != FREQ)
         keys = self.data[SERIES_KEY].astype(str)
         values = keys.str.split(".")
-        invalid = values.str.len() != len(order)
+        invalid = values.map(len) != len(order)
         if invalid.any():
             raise Invalid(
                 "Invalid series key",
