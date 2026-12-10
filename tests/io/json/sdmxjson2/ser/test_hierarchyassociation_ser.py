@@ -130,7 +130,7 @@ def test_ha(ha: HierarchyAssociation):
         ("UserDefinedOperator", None, ha.operator),
     ]
 
-    output = sjson.to_model((), ())
+    output = sjson.to_model((), {})
     assert output.structure_url == ha.structure_url
     assert output.operator == ha.operator
 

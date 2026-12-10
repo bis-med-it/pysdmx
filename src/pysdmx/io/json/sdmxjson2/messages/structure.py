@@ -16,13 +16,19 @@ from pysdmx.io.json.sdmxjson2.messages.code import (
     JsonHierarchyAssociation,
     JsonValuelist,
 )
-from pysdmx.io.json.sdmxjson2.messages.concept import JsonConceptScheme
+from pysdmx.io.json.sdmxjson2.messages.concept import (
+    ConceptResolver,
+    JsonConceptScheme,
+)
 from pysdmx.io.json.sdmxjson2.messages.constraint import (
     JsonAvailabilityConstraint,
     JsonDataConstraint,
 )
 from pysdmx.io.json.sdmxjson2.messages.consumer import JsonDataConsumerScheme
-from pysdmx.io.json.sdmxjson2.messages.core import JsonHeader
+from pysdmx.io.json.sdmxjson2.messages.core import (
+    JsonHeader,
+    index_codelists,
+)
 from pysdmx.io.json.sdmxjson2.messages.dataflow import JsonDataflow
 from pysdmx.io.json.sdmxjson2.messages.dsd import JsonDataStructure
 from pysdmx.io.json.sdmxjson2.messages.map import (
@@ -89,6 +95,10 @@ class JsonStructures(Struct, frozen=True, omit_defaults=True):
         """Map to pysdmx artefacts."""
         codelists = [i.to_model() for i in self.codelists]
         valuelists = [i.to_model() for i in self.valueLists]
+        cls = index_codelists(codelists)
+        enums = index_codelists([*codelists, *valuelists])
+        concepts = ConceptResolver(self.conceptSchemes, enums)
+        dsds = [i.to_model(concepts, enums, ()) for i in self.dataStructures]
         structures: List[
             Union[MaintainableArtefact, AvailabilityConstraint]
         ] = []
@@ -99,18 +109,13 @@ class JsonStructures(Struct, frozen=True, omit_defaults=True):
         structures.extend(i.to_model() for i in self.categorisations)
         structures.extend(i.to_model() for i in self.categorySchemes)
         structures.extend(codelists)
-        structures.extend(i.to_model(codelists) for i in self.conceptSchemes)
+        structures.extend(i.to_model(cls) for i in self.conceptSchemes)
         structures.extend(i.to_model() for i in self.customTypeSchemes)
         structures.extend(i.to_model() for i in self.dataConstraints)
         structures.extend(i.to_model() for i in self.dataConsumerSchemes)
         structures.extend(
             i.to_model(
-                self.dataStructures,
-                self.conceptSchemes,
-                valuelists,
-                codelists,
-                self.dataConstraints,
-                self.availabilityConstraints,
+                dsds, self.dataConstraints, self.availabilityConstraints
             )
             for i in self.dataflows
         )
@@ -118,13 +123,10 @@ class JsonStructures(Struct, frozen=True, omit_defaults=True):
             i.to_model(self.provisionAgreements)
             for i in self.dataProviderSchemes
         )
+        structures.extend(dsds)
+        structures.extend(i.to_model(cls) for i in self.hierarchies)
         structures.extend(
-            i.to_model(self.conceptSchemes, codelists, valuelists, ())
-            for i in self.dataStructures
-        )
-        structures.extend(i.to_model(codelists) for i in self.hierarchies)
-        structures.extend(
-            i.to_model(self.hierarchies, codelists)
+            i.to_model(self.hierarchies, cls)
             for i in self.hierarchyAssociations
         )
 
@@ -137,8 +139,7 @@ class JsonStructures(Struct, frozen=True, omit_defaults=True):
             i.to_model() for i in self.metadataProvisionAgreements
         )
         structures.extend(
-            i.to_model(self.conceptSchemes, codelists, valuelists)
-            for i in self.metadataStructures
+            i.to_model(concepts, enums) for i in self.metadataStructures
         )
         structures.extend(
             i.to_model() for i in self.namePersonalisationSchemes

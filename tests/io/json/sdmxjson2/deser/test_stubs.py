@@ -12,7 +12,10 @@ from pysdmx.io.json.sdmxjson2.messages.code import (
     JsonHierarchyAssociation,
     JsonValuelist,
 )
-from pysdmx.io.json.sdmxjson2.messages.concept import JsonConceptScheme
+from pysdmx.io.json.sdmxjson2.messages.concept import (
+    ConceptResolver,
+    JsonConceptScheme,
+)
 from pysdmx.io.json.sdmxjson2.messages.constraint import JsonDataConstraint
 from pysdmx.io.json.sdmxjson2.messages.consumer import (
     JsonDataConsumerScheme,
@@ -89,11 +92,11 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
             JsonCodelist, (), {}, "STUB", "Stub artefact", id="codelist"
         ),
         pytest.param(
-            JsonHierarchy, ((),), {}, "STUB", "Stub artefact", id="hierarchy"
+            JsonHierarchy, ({},), {}, "STUB", "Stub artefact", id="hierarchy"
         ),
         pytest.param(
             JsonHierarchyAssociation,
-            ((), ()),
+            ((), {}),
             {},
             "STUB",
             "Stub artefact",
@@ -104,7 +107,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         ),
         pytest.param(
             JsonConceptScheme,
-            ((),),
+            ({},),
             {},
             "STUB",
             "Stub artefact",
@@ -131,7 +134,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         ),
         pytest.param(
             JsonDataStructure,
-            ((), (), (), ()),
+            (ConceptResolver((), {}), {}, ()),
             {},
             "STUB",
             "Stub artefact",
@@ -171,7 +174,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         ),
         pytest.param(
             JsonMetadataStructure,
-            ((), (), ()),
+            (ConceptResolver((), {}), {}),
             {},
             "STUB",
             "Stub artefact",

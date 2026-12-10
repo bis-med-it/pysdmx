@@ -7,16 +7,18 @@ from msgspec import Struct
 from pysdmx import errors
 from pysdmx.io.json.sdmxjson2.messages.code import JsonCodelist, JsonValuelist
 from pysdmx.io.json.sdmxjson2.messages.concept import (
-    JsonConcept,
+    ConceptResolver,
     JsonConceptScheme,
 )
 from pysdmx.io.json.sdmxjson2.messages.constraint import JsonDataConstraint
 from pysdmx.io.json.sdmxjson2.messages.core import (
+    CodelistIndex,
     JsonAnnotation,
     JsonRepresentation,
     MaintainableType,
     _self_link,
     _self_link_href,
+    index_codelists,
 )
 from pysdmx.model import (
     Agency,
@@ -33,23 +35,7 @@ from pysdmx.model import (
     Role,
 )
 from pysdmx.model.dataflow import Group
-from pysdmx.util import ensure_tz_aware, is_final, parse_item_urn
-
-
-def _find_concept(
-    cs: Sequence[JsonConceptScheme], urn: str
-) -> Optional[JsonConcept]:
-    r = parse_item_urn(urn)
-    f = [
-        m
-        for m in cs
-        if (m.agency == r.agency and m.id == r.id and m.version == r.version)
-    ]
-    if f:
-        m = [c for c in f[0].concepts if c.id == r.item_id]
-        return m[0] if m else None
-    else:
-        return None
+from pysdmx.util import ensure_tz_aware, is_final
 
 
 def _get_type(repr_: JsonRepresentation) -> Optional[str]:
@@ -66,7 +52,7 @@ def _get_type(repr_: JsonRepresentation) -> Optional[str]:
 def _get_representation(
     id_: str,
     local: Optional[JsonRepresentation],
-    cls: Sequence[Codelist],
+    cls: CodelistIndex,
     cons: Dict[str, Sequence[str]],
 ) -> Tuple[
     Optional[DataType],
@@ -185,17 +171,12 @@ class JsonDimension(Struct, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        cs: Sequence[JsonConceptScheme],
-        cls: Sequence[Codelist],
+        cs: ConceptResolver,
+        cls: CodelistIndex,
         cons: Dict[str, Sequence[str]],
     ) -> Component:
         """Returns a component."""
-        m = _find_concept(cs, self.conceptIdentity) if cs else None
-        c = (
-            m.to_model(cls, self.conceptIdentity)
-            if m
-            else parse_item_urn(self.conceptIdentity)
-        )
+        c = cs.resolve(self.conceptIdentity)
         name = c.name if isinstance(c, Concept) else None
         desc = c.description if isinstance(c, Concept) else None
         dt, facets, codes, ab = _get_representation(
@@ -244,18 +225,13 @@ class JsonAttribute(Struct, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        cs: Sequence[JsonConceptScheme],
-        cls: Sequence[Codelist],
+        cs: ConceptResolver,
+        cls: CodelistIndex,
         cons: Dict[str, Sequence[str]],
         groups: Sequence[JsonGroup],
     ) -> Component:
         """Returns a component."""
-        m = _find_concept(cs, self.conceptIdentity) if cs else None
-        c = (
-            m.to_model(cls, self.conceptIdentity)
-            if m
-            else parse_item_urn(self.conceptIdentity)
-        )
+        c = cs.resolve(self.conceptIdentity)
         name = c.name if isinstance(c, Concept) else None
         desc = c.description if isinstance(c, Concept) else None
         dt, facets, codes, ab = _get_representation(
@@ -331,17 +307,12 @@ class JsonMeasure(Struct, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        cs: Sequence[JsonConceptScheme],
-        cls: Sequence[Codelist],
+        cs: ConceptResolver,
+        cls: CodelistIndex,
         cons: Dict[str, Sequence[str]],
     ) -> Component:
         """Returns a component."""
-        m = _find_concept(cs, self.conceptIdentity) if cs else None
-        c = (
-            m.to_model(cls, self.conceptIdentity)
-            if m
-            else parse_item_urn(self.conceptIdentity)
-        )
+        c = cs.resolve(self.conceptIdentity)
         name = c.name if isinstance(c, Concept) else None
         desc = c.description if isinstance(c, Concept) else None
         dt, facets, codes, ab = _get_representation(
@@ -388,8 +359,8 @@ class JsonAttributes(Struct, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        cs: Sequence[JsonConceptScheme],
-        cls: Sequence[Codelist],
+        cs: ConceptResolver,
+        cls: CodelistIndex,
         cons: Dict[str, Sequence[str]],
         groups: Sequence[JsonGroup],
     ) -> List[Component]:
@@ -420,8 +391,8 @@ class JsonDimensions(Struct, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        cs: Sequence[JsonConceptScheme],
-        cls: Sequence[Codelist],
+        cs: ConceptResolver,
+        cls: CodelistIndex,
         cons: Dict[str, Sequence[str]],
     ) -> List[Component]:
         """Returns the list of dimensions."""
@@ -457,8 +428,8 @@ class JsonMeasures(Struct, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        cs: Sequence[JsonConceptScheme],
-        cls: Sequence[Codelist],
+        cs: ConceptResolver,
+        cls: CodelistIndex,
         cons: Dict[str, Sequence[str]],
     ) -> List[Component]:
         """Returns the list of measures."""
@@ -487,13 +458,11 @@ class JsonComponents(Struct, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        cs: Sequence[JsonConceptScheme],
-        cls: Sequence[Codelist],
-        vls: Sequence[Codelist],
+        cs: ConceptResolver,
+        cls: CodelistIndex,
         constraints: Sequence[JsonDataConstraint],
     ) -> Tuple[Components, Sequence[Group]]:
         """Returns the components for this DSD."""
-        enums = [*cls, *vls]
         comps = []
         if constraints:
             incl_cubes = []
@@ -515,7 +484,7 @@ class JsonComponents(Struct, frozen=True, omit_defaults=True):
         comps.extend(
             self.dimensionList.to_model(
                 cs,
-                enums,
+                cls,
                 cons,  # type: ignore[arg-type]
             )
         )
@@ -523,7 +492,7 @@ class JsonComponents(Struct, frozen=True, omit_defaults=True):
             comps.extend(
                 self.measureList.to_model(
                     cs,
-                    enums,
+                    cls,
                     cons,  # type: ignore[arg-type]
                 )
             )
@@ -531,7 +500,7 @@ class JsonComponents(Struct, frozen=True, omit_defaults=True):
             comps.extend(
                 self.attributeList.to_model(
                     cs,
-                    enums,
+                    cls,
                     cons,  # type: ignore[arg-type]
                     self.groups,
                 )
@@ -565,19 +534,13 @@ class JsonDataStructure(MaintainableType, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        cs: Sequence[JsonConceptScheme],
-        cls: Sequence[Codelist],
-        vls: Sequence[Codelist],
+        cs: ConceptResolver,
+        cls: CodelistIndex,
         constraints: Sequence[JsonDataConstraint],
     ) -> DataStructureDefinition:
         """Map to pysdmx model class."""
         c, grps = (
-            self.dataStructureComponents.to_model(
-                cs,
-                cls,
-                vls,
-                constraints,
-            )
+            self.dataStructureComponents.to_model(cs, cls, constraints)
             if self.dataStructureComponents
             else (Components(()), ())
         )
@@ -641,15 +604,15 @@ class JsonDataStructures(Struct, frozen=True, omit_defaults=True):
 
     def to_model(self) -> Sequence[DataStructureDefinition]:
         """Returns the requested dsds."""
-        codelists = [cl.to_model() for cl in self.codelists]
-        valuelists = [vl.to_model() for vl in self.valuelists]
+        enums = index_codelists(
+            [
+                *[cl.to_model() for cl in self.codelists],
+                *[vl.to_model() for vl in self.valuelists],
+            ]
+        )
+        concepts = ConceptResolver(self.conceptSchemes, enums)
         return [
-            dsd.to_model(
-                self.conceptSchemes,
-                codelists,
-                valuelists,
-                self.dataConstraints,
-            )
+            dsd.to_model(concepts, enums, self.dataConstraints)
             for dsd in self.dataStructures
         ]
 

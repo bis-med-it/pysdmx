@@ -35,7 +35,7 @@ def test_hierarchical_code_relative_validity_keeps_its_timezone():
         validTo=datetime(2021, 12, 31),
     )
 
-    out = hc.to_model([])
+    out = hc.to_model({})
 
     assert out.rel_valid_from.isoformat() == "2021-01-01T00:00:00+01:00"
     assert out.rel_valid_to == datetime(2021, 12, 31, tzinfo=timezone.utc)

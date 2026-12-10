@@ -6,27 +6,30 @@ from msgspec import Struct
 
 from pysdmx import errors
 from pysdmx.io.json.sdmxjson2.messages.code import JsonCodelist, JsonValuelist
-from pysdmx.io.json.sdmxjson2.messages.concept import JsonConceptScheme
+from pysdmx.io.json.sdmxjson2.messages.concept import (
+    ConceptResolver,
+    JsonConceptScheme,
+)
 from pysdmx.io.json.sdmxjson2.messages.core import (
+    CodelistIndex,
     JsonAnnotation,
     JsonRepresentation,
     MaintainableType,
     _self_link,
     _self_link_href,
+    index_codelists,
 )
 from pysdmx.io.json.sdmxjson2.messages.dsd import (
-    _find_concept,
     _get_concept_reference,
     _get_representation,
 )
 from pysdmx.model import (
     Agency,
     ArrayBoundaries,
-    Codelist,
     MetadataComponent,
     MetadataStructure,
 )
-from pysdmx.util import ensure_tz_aware, is_final, parse_item_urn
+from pysdmx.util import ensure_tz_aware, is_final
 
 
 def _get_attr_repr(comp: MetadataComponent) -> Optional[JsonRepresentation]:
@@ -48,15 +51,10 @@ class JsonMetadataAttribute(Struct, frozen=True, omit_defaults=True):
     metadataAttributes: Sequence["JsonMetadataAttribute"] = ()
 
     def to_model(
-        self, cs: Sequence[JsonConceptScheme], cls: Sequence[Codelist]
+        self, cs: ConceptResolver, cls: CodelistIndex
     ) -> MetadataComponent:
         """Returns a metadata component."""
-        m = _find_concept(cs, self.conceptIdentity) if cs else None
-        c = (
-            m.to_model(cls, self.conceptIdentity)
-            if m
-            else parse_item_urn(self.conceptIdentity)
-        )
+        c = cs.resolve(self.conceptIdentity)
         dt, facets, codes, _ = _get_representation(
             self.id, self.localRepresentation, cls, {}
         )
@@ -121,7 +119,7 @@ class JsonMetadataAttributes(Struct, frozen=True, omit_defaults=True):
     metadataAttributes: Sequence[JsonMetadataAttribute] = ()
 
     def to_model(
-        self, cs: Sequence[JsonConceptScheme], cls: Sequence[Codelist]
+        self, cs: ConceptResolver, cls: CodelistIndex
     ) -> Sequence[MetadataComponent]:
         """Returns the list of metadata attributes."""
         return tuple([a.to_model(cs, cls) for a in self.metadataAttributes])
@@ -145,14 +143,12 @@ class JsonMetadataComponents(Struct, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        cs: Sequence[JsonConceptScheme],
-        cls: Sequence[Codelist],
-        vls: Sequence[Codelist],
+        cs: ConceptResolver,
+        cls: CodelistIndex,
     ) -> Sequence[MetadataComponent]:
         """Returns the components for this DSD."""
-        enums = [*cls, *vls]
         comps = (
-            self.metadataAttributeList.to_model(cs, enums)
+            self.metadataAttributeList.to_model(cs, cls)
             if self.metadataAttributeList
             else ()
         )
@@ -174,17 +170,12 @@ class JsonMetadataStructure(MaintainableType, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        cs: Sequence[JsonConceptScheme],
-        cls: Sequence[Codelist],
-        vls: Sequence[Codelist],
+        cs: ConceptResolver,
+        cls: CodelistIndex,
     ) -> MetadataStructure:
         """Map to pysdmx model class."""
         c = (
-            self.metadataStructureComponents.to_model(
-                cs,
-                cls,
-                vls,
-            )
+            self.metadataStructureComponents.to_model(cs, cls)
             if self.metadataStructureComponents
             else ()
         )
@@ -244,11 +235,15 @@ class JsonMetadataStructures(Struct, frozen=True, omit_defaults=True):
 
     def to_model(self) -> Sequence[MetadataStructure]:
         """Returns the requested msds."""
-        codelists = [cl.to_model() for cl in self.codelists]
-        valuelists = [vl.to_model() for vl in self.valuelists]
+        enums = index_codelists(
+            [
+                *[cl.to_model() for cl in self.codelists],
+                *[vl.to_model() for vl in self.valuelists],
+            ]
+        )
+        concepts = ConceptResolver(self.conceptSchemes, enums)
         return [
-            msd.to_model(self.conceptSchemes, codelists, valuelists)
-            for msd in self.metadataStructures
+            msd.to_model(concepts, enums) for msd in self.metadataStructures
         ]
 
 

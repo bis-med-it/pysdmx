@@ -1,12 +1,13 @@
 """Collection of SDMX-JSON schemas for concepts."""
 
-from typing import Optional, Sequence
+from typing import Dict, Optional, Sequence, Union
 
 import msgspec
 
 from pysdmx import errors
 from pysdmx.io.json.sdmxjson2.messages.code import JsonCodelist
 from pysdmx.io.json.sdmxjson2.messages.core import (
+    CodelistIndex,
     ItemSchemeType,
     JsonAnnotation,
     JsonLink,
@@ -14,9 +15,16 @@ from pysdmx.io.json.sdmxjson2.messages.core import (
     NameableType,
     _self_link,
     _self_link_href,
+    index_codelists,
 )
-from pysdmx.model import Agency, Codelist, Concept, ConceptScheme, DataType
-from pysdmx.util import ensure_tz_aware, is_final
+from pysdmx.model import (
+    Agency,
+    Concept,
+    ConceptScheme,
+    DataType,
+    ItemReference,
+)
+from pysdmx.util import ensure_tz_aware, is_final, parse_item_urn
 
 
 class IsoConceptReference(msgspec.Struct, frozen=True, omit_defaults=True):
@@ -36,7 +44,7 @@ class JsonConcept(NameableType, frozen=True, omit_defaults=True):
     links: Sequence[JsonLink] = ()
 
     def to_model(
-        self, codelists: Sequence[Codelist], urn: Optional[str] = None
+        self, codelists: CodelistIndex, urn: Optional[str] = None
     ) -> Concept:
         """Converts a JsonConcept to a standard concept.
 
@@ -110,7 +118,7 @@ class JsonConceptScheme(ItemSchemeType, frozen=True, omit_defaults=True):
 
     concepts: Sequence[JsonConcept] = ()
 
-    def to_model(self, codelists: Sequence[Codelist]) -> ConceptScheme:
+    def to_model(self, codelists: CodelistIndex) -> ConceptScheme:
         """Converts a JsonConceptScheme to a standard concept scheme."""
         urn = (
             "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept="
@@ -162,6 +170,57 @@ class JsonConceptScheme(ItemSchemeType, frozen=True, omit_defaults=True):
         )
 
 
+class ConceptResolver:
+    """Resolves the references to the concepts of a message.
+
+    Concepts are found by the agency, id and version of their scheme and
+    by their own id, and each of them is converted once, however many
+    components refer to it.
+
+    Args:
+        schemes: The concept schemes of the message. Should two of them
+            have the same agency, id and version, the first one is used.
+        codelists: The codelists and value lists the concepts may be
+            coded with.
+    """
+
+    def __init__(
+        self,
+        schemes: Sequence[JsonConceptScheme],
+        codelists: CodelistIndex,
+    ) -> None:
+        """Instantiates the resolver."""
+        # Reversed, so that the first of two schemes (or two concepts)
+        # with the same key is the one that is kept.
+        self.__concepts = {
+            (s.agency, s.id, s.version): {
+                c.id: c for c in reversed(s.concepts)
+            }
+            for s in reversed(schemes)
+        }
+        self.__codelists = codelists
+        self.__resolved: Dict[str, Union[Concept, ItemReference]] = {}
+
+    def resolve(self, urn: str) -> Union[Concept, ItemReference]:
+        """Returns the concept a URN refers to.
+
+        Args:
+            urn: The URN of the concept.
+
+        Returns:
+            The concept or, if the message does not hold it, the
+            reference to it.
+        """
+        if urn not in self.__resolved:
+            ref = parse_item_urn(urn)
+            scheme = self.__concepts.get((ref.agency, ref.id, ref.version), {})
+            concept = scheme.get(ref.item_id)
+            self.__resolved[urn] = (
+                concept.to_model(self.__codelists, urn) if concept else ref
+            )
+        return self.__resolved[urn]
+
+
 class JsonConceptSchemes(msgspec.Struct, frozen=True, omit_defaults=True):
     """SDMX-JSON payload for the list of concept schemes."""
 
@@ -178,5 +237,7 @@ class JsonConceptSchemeMessage(
 
     def to_model(self) -> ConceptScheme:
         """Returns the requested concept scheme."""
-        codelists = [cl.to_model() for cl in self.data.codelists]
+        codelists = index_codelists(
+            [cl.to_model() for cl in self.data.codelists]
+        )
         return self.data.conceptSchemes[0].to_model(codelists)
