@@ -1,0 +1,38 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<mes:Structure xmlns:xml="http://www.w3.org/XML/1998/namespace" xmlns:mes="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:str="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure" xmlns:com="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common">
+  <mes:Header>
+    <mes:ID>IDREF47</mes:ID>
+    <mes:Test>false</mes:Test>
+    <mes:Prepared>2026-12-10T12:14:32+01:00</mes:Prepared>
+    <mes:Sender id="Unknown"/>
+  </mes:Header>
+  <mes:Structures>
+    <str:DataStructures>
+      <str:DataStructure id="UNE_TUNE_SEX_AGE_NB" agencyID="ILO" version="1.0" isFinal="true">
+        <com:Name xml:lang="en">Unemployment by sex and age</com:Name>
+        <str:DataStructureComponents>
+          <str:DimensionList id="DimensionDescriptor">
+            <str:Dimension id="REF_AREA" position="1"><str:ConceptIdentity><Ref id="REF_AREA" maintainableParentID="CS_ILOSTAT" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:Dimension id="FREQ" position="2"><str:ConceptIdentity><Ref id="FREQ" maintainableParentID="CS_ILOSTAT" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:Dimension id="MEASURE" position="3"><str:ConceptIdentity><Ref id="MEASURE" maintainableParentID="CS_ILOSTAT" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:Dimension id="SEX" position="4"><str:ConceptIdentity><Ref id="SEX" maintainableParentID="CS_CLASSIF_TYPE" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:Dimension id="AGE" position="5"><str:ConceptIdentity><Ref id="AGE" maintainableParentID="CS_CLASSIF_TYPE" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity></str:Dimension>
+            <str:TimeDimension id="TIME_PERIOD" position="6"><str:ConceptIdentity><Ref id="TIME_PERIOD" maintainableParentID="CS_ILOSTAT" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity><str:LocalRepresentation><str:TextFormat textType="ObservationalTimePeriod"/></str:LocalRepresentation></str:TimeDimension>
+          </str:DimensionList>
+          <str:AttributeList id="AttributeDescriptor">
+            <str:Attribute id="OBS_STATUS" assignmentStatus="Conditional"><str:ConceptIdentity><Ref id="OBS_STATUS" maintainableParentID="CS_ILOSTAT" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:PrimaryMeasure><Ref id="OBS_VALUE"/></str:PrimaryMeasure></str:AttributeRelationship></str:Attribute>
+            <str:Attribute id="UNIT_MEASURE_TYPE" assignmentStatus="Conditional"><str:ConceptIdentity><Ref id="UNIT_MEASURE_TYPE" maintainableParentID="CS_ILOSTAT" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:Dimension><Ref id="MEASURE"/></str:Dimension></str:AttributeRelationship></str:Attribute>
+            <str:Attribute id="UNIT_MEASURE" assignmentStatus="Conditional"><str:ConceptIdentity><Ref id="UNIT_MEASURE" maintainableParentID="CS_ILOSTAT" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:Dimension><Ref id="MEASURE"/></str:Dimension></str:AttributeRelationship></str:Attribute>
+            <str:Attribute id="UNIT_MULT" assignmentStatus="Conditional"><str:ConceptIdentity><Ref id="UNIT_MULT" maintainableParentID="CS_ILOSTAT" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:Dimension><Ref id="MEASURE"/></str:Dimension></str:AttributeRelationship></str:Attribute>
+            <str:Attribute id="SOURCE" assignmentStatus="Conditional"><str:ConceptIdentity><Ref id="SOURCE" maintainableParentID="CS_NOTE_TYPE" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:Dimension><Ref id="REF_AREA"/></str:Dimension><str:Dimension><Ref id="MEASURE"/></str:Dimension><str:Dimension><Ref id="TIME_PERIOD"/></str:Dimension></str:AttributeRelationship></str:Attribute>
+            <str:Attribute id="NOTE_SOURCE" assignmentStatus="Conditional"><str:ConceptIdentity><Ref id="NOTE_SOURCE" maintainableParentID="CS_NOTE_TYPE" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:Dimension><Ref id="REF_AREA"/></str:Dimension><str:Dimension><Ref id="MEASURE"/></str:Dimension><str:Dimension><Ref id="TIME_PERIOD"/></str:Dimension></str:AttributeRelationship></str:Attribute>
+            <str:Attribute id="DECIMALS" assignmentStatus="Conditional"><str:ConceptIdentity><Ref id="DECIMALS" maintainableParentID="CS_ILOSTAT" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity><str:AttributeRelationship><str:PrimaryMeasure><Ref id="OBS_VALUE"/></str:PrimaryMeasure></str:AttributeRelationship></str:Attribute>
+          </str:AttributeList>
+          <str:MeasureList id="MeasureDescriptor">
+            <str:PrimaryMeasure id="OBS_VALUE"><str:ConceptIdentity><Ref id="OBS_VALUE" maintainableParentID="CS_ILOSTAT" maintainableParentVersion="1.0" agencyID="ILO" package="conceptscheme" class="Concept"/></str:ConceptIdentity><str:LocalRepresentation><str:TextFormat textType="Double"/></str:LocalRepresentation></str:PrimaryMeasure>
+          </str:MeasureList>
+        </str:DataStructureComponents>
+      </str:DataStructure>
+    </str:DataStructures>
+  </mes:Structures>
+</mes:Structure>

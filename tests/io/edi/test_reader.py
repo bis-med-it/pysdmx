@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from pysdmx.errors import Invalid, NotImplemented
-from pysdmx.io import read_sdmx
+from pysdmx.io import get_datasets, read_sdmx
 from pysdmx.io.edi import read_stream
 from pysdmx.model.dataset import ActionType
 
@@ -214,6 +214,25 @@ def test_read_unicef_groups():
     assert set(ds.data["UNIT_MEASURE"]) == {"D_PER_1000_B"}
     bounds = ds.data.set_index(["SERIES_KEY", "TIME_PERIOD"])["LOWER_BOUND"]
     assert bounds["AFG.CME_MRY0T4._T._T", "2023"] == "42.017225586058"
+
+
+def test_get_datasets_edi():
+    (ds,) = get_datasets(SAMPLES / "ilo.edi", SAMPLES / "ilo_structure.xml")
+
+    # The latest version of the key family, as the message has none
+    assert (
+        ds.structure.short_urn == "DataStructure=ILO:UNE_TUNE_SEX_AGE_NB(1.0)"
+    )
+    # The key has the value of FREQ first, the structure REF_AREA
+    assert "SERIES_KEY" not in ds.data.columns
+    assert ds.data["FREQ"].tolist() == ["A"] * 2
+    assert ds.data["REF_AREA"].tolist() == ["ESP"] * 2
+    assert ds.data["AGE"].tolist() == ["AGE_YTHADULT_YGE15"] * 2
+    assert ds.data["OBS_VALUE"].tolist() == [2770.692, 2608.138]
+    assert ds.data["NOTE_SOURCE"].tolist() == [
+        "Repository: ILO-STATISTICS - Micro data processing",
+        "Repository: Eurostat special tabulation",
+    ]
 
 
 def test_delete_message():

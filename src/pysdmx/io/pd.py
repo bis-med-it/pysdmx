@@ -15,6 +15,11 @@ from pysdmx.errors import Invalid  # noqa: E402
 from pysdmx.model import Schema  # noqa: E402
 from pysdmx.toolkit.pd import to_pyarrow_schema  # noqa: E402
 
+SERIES_KEY = "SERIES_KEY"
+# The dimension whose value is the first of a SERIES_KEY, as in SDMX-EDI
+FREQ = "FREQ"
+TIME_PERIOD = "TIME_PERIOD"
+
 
 def stringify_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     """Convert all DataFrame columns to strings with nulls as empty strings.
@@ -70,8 +75,19 @@ class PandasDataset(Dataset, frozen=False, kw_only=True):
     on the component data types. When the structure is a URN string,
     all columns are cast to ``string[pyarrow]``.
 
+    A ``SERIES_KEY`` column, as in the data read from SDMX-EDI, holds the
+    values of the dimensions joined by ``.``: the value of ``FREQ`` first,
+    and those of the other dimensions (but ``TIME_PERIOD``) in their
+    order. When a ``Schema`` is provided as the structure, and none of
+    its dimensions is a column, ``SERIES_KEY`` is replaced by the columns
+    of the dimensions.
+
     Args:
         data: Pandas Dataframe to contain SDMX data.
+
+    Raises:
+        Invalid: If a ``SERIES_KEY`` does not have a value for each
+            dimension, or the columns cannot be cast to their dtypes.
     """
 
     data: pd.DataFrame
@@ -98,6 +114,7 @@ class PandasDataset(Dataset, frozen=False, kw_only=True):
         str_dtype = pd.ArrowDtype(pa.string())
 
         if isinstance(self.structure, Schema):
+            self._expand_series_key(self.structure)
             schema_dtypes = to_pyarrow_schema(self.structure.components)
             conversion = {
                 col: schema_dtypes.get(col, str_dtype)
@@ -115,3 +132,29 @@ class PandasDataset(Dataset, frozen=False, kw_only=True):
             conversion = dict.fromkeys(self.data.columns, str_dtype)
             _prepare_columns(self.data, conversion, str_dtype)
             self.data = self.data.astype(conversion)
+
+    def _expand_series_key(self, schema: Schema) -> None:
+        """Replace the SERIES_KEY column with the dimension columns."""
+        dimensions = [
+            d.id for d in schema.components.dimensions if d.id != TIME_PERIOD
+        ]
+        columns = self.data.columns
+        if SERIES_KEY not in columns or any(d in columns for d in dimensions):
+            return
+        order = sorted(dimensions, key=lambda d: d != FREQ)
+        keys = self.data[SERIES_KEY].astype(str)
+        values = keys.str.split(".")
+        invalid = values.str.len() != len(order)
+        if invalid.any():
+            raise Invalid(
+                "Invalid series key",
+                f"The SERIES_KEY {keys[invalid].iloc[0]} does not have one "
+                f"value for each dimension of {schema.short_urn}: "
+                f"{'.'.join(order)}.",
+            )
+        split = pd.DataFrame(
+            values.tolist(), index=self.data.index, columns=order
+        )
+        self.data = pd.concat(
+            [split[dimensions], self.data.drop(columns=SERIES_KEY)], axis=1
+        )
