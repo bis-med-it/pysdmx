@@ -35,7 +35,7 @@ from pysdmx.api.qb.service import (
 from pysdmx.api.qb.structure import StructureFormat
 from pysdmx.api.qb.util import ApiVersion
 from pysdmx.util._net_utils import (
-    LATIN_1_FALLBACK,
+    WINDOWS_1252_FALLBACK,
     adecompress_gzip,
     decompress_gzip,
     map_httpx_errors,
@@ -482,7 +482,8 @@ class LenientRestService(RestService):
         Yields:
             The chunks of the text of the message, decoded with the charset
             declared by the service (UTF-8 by default), and the bytes that
-            are not in that charset as ISO 8859-1.
+            are not in that charset as Windows-1252 (ISO 8859-1 with
+            characters such as ’ and € instead of control ones).
 
         Raises:
             NotFound: If the message is not found.
@@ -525,9 +526,10 @@ class LenientRestService(RestService):
             raise
         chunks, response = self.__body(client, stack, response, wait, None)
         # Some services declare UTF-8 for ISO 8859-1 text (e.g. the BIS for
-        # SDMX-EDI), so the bytes that are not in the charset are ISO 8859-1
+        # SDMX-EDI), so the bytes that are not in the charset are decoded
+        # as Windows-1252, which has the same letters
         return codecs.iterdecode(
-            chunks, response.encoding or "utf-8", errors=LATIN_1_FALLBACK
+            chunks, response.encoding or "utf-8", errors=WINDOWS_1252_FALLBACK
         )
 
     def __body(

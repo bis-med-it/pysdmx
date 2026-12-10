@@ -6,11 +6,19 @@ Only data messages are read.
 
 from datetime import datetime, timezone
 from itertools import chain
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from typing import (
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    Optional,
+    Sequence,
+    Tuple,
+)
 
 import pandas as pd
 
-from pysdmx.errors import NotImplemented
+from pysdmx.errors import Invalid, NotImplemented
 from pysdmx.io.edi.__periods import PERIOD_LENGTHS, observations, periods
 from pysdmx.io.edi.__syntax import segments
 from pysdmx.io.pd import PandasDataset
@@ -19,6 +27,8 @@ from pysdmx.model.dataset import ActionType
 from pysdmx.model.message import Header
 
 Segment = List[List[str]]
+# The series of each group of a mask, by the projection of the group
+_Groups = Dict[Tuple[int, Tuple[str, ...]], List[str]]
 
 # The components of an observation, in their order
 _OBSERVATION = ("OBS_VALUE", "OBS_STATUS", "OBS_CONF", "OBS_PRE_BREAK")
@@ -38,27 +48,40 @@ def _split(
     """Splits the composite of a data ARR segment.
 
     The number of dimensions is not in the message, so the time format
-    is the first component that is a time format code, after a period
-    of the length of that format.
+    is the last component that is a time format code, after a period of
+    the length of that format, with at most the components of an
+    observation after it. A value of the key may look like a period and
+    a time format (e.g. 847130:616, a product code and not a week), but
+    the components of an observation never do.
 
     Returns:
         The key, the period, the time format and the first observation.
         Without a time format, as when a series is deleted, the key is
         the whole composite.
     """
-    for i in range(1, len(components)):
+    # From the last component to the first that may be the time format
+    last = len(components) - 1
+    for i in range(last, max(last - len(_OBSERVATION), 1) - 1, -1):
         period, code = components[i - 1], components[i]
         if PERIOD_LENGTHS.get(code) == len(period) and period.isdigit():
             return components[: i - 1], period, code, components[i + 1 :]
     return components, "", "", []
 
 
-def _in_group(group: List[str], series: str) -> bool:
-    """Whether a series is in a group, whose empty values match any."""
-    values = series.split(".")
-    return len(values) == len(group) and all(
-        not g or g == v for g, v in zip(group, values)
-    )
+def _projection(
+    mask: Tuple[bool, ...], values: Sequence[str]
+) -> Tuple[int, Tuple[str, ...]]:
+    """Returns the number of values of a key, and those a group fixes.
+
+    The mask tells the positions a group fixes. A key of another length
+    than the group's never has the projection of the group.
+    """
+    return len(values), tuple(v for fixed, v in zip(mask, values) if fixed)
+
+
+def _add_series(groups: _Groups, mask: Tuple[bool, ...], series: str) -> None:
+    """Adds a series to the groups of a mask."""
+    groups.setdefault(_projection(mask, series.split(".")), []).append(series)
 
 
 def _header(segment: Segment) -> Header:
@@ -90,11 +113,19 @@ class _Message:
         # attributes are read
         self.__series: Dict[str, List[Dict[str, str]]] = {}
         self.__observations: Dict[Tuple[str, str], Dict[str, str]] = {}
-        # The level, the rows (or data set) and the id of the attribute
-        # that the attribute segments are for
+        # The groups of each mask (the positions a group key fixes), once
+        # a group key has the mask
+        self.__groups: Dict[Tuple[bool, ...], _Groups] = {}
+        # The level, the ARR (its level, then its values) that the attribute
+        # segments are for, and the id of the attribute read
         self.__level = ""
-        self.__targets: List[Dict[str, str]] = []
+        self.__target: Tuple[str, ...] = ()
         self.__id = ""
+        # The rows (or data set) of each ARR, found when first read, and
+        # the value last read for each attribute of each ARR, in the order
+        # last read
+        self.__found: Dict[Tuple[str, ...], List[Dict[str, str]]] = {}
+        self.__values: Dict[Tuple[Tuple[str, ...], str], str] = {}
         self.__read: Dict[str, Callable[[Segment], None]] = {
             "BGM": self.__bgm,
             "NAD": self.__nad,
@@ -113,6 +144,7 @@ class _Message:
 
     def dataset(self) -> PandasDataset:
         """Returns the data set of the message."""
+        self.__give()
         return PandasDataset(
             structure=f"DataStructure={self.__agency}:{self.__key_family}(~)",
             data=pd.DataFrame(self.__rows),
@@ -161,7 +193,12 @@ class _Message:
 
     def __index(self, row: Dict[str, str]) -> None:
         series = row["SERIES_KEY"]
-        self.__series.setdefault(series, []).append(row)
+        rows = self.__series.get(series)
+        if rows is None:
+            rows = self.__series[series] = []
+            for mask, groups in self.__groups.items():
+                _add_series(groups, mask, series)
+        rows.append(row)
         if "TIME_PERIOD" in row:
             self.__observations[series, row["TIME_PERIOD"]] = row
 
@@ -176,50 +213,72 @@ class _Message:
         self.__level = _value(segment, 2)
 
     def __attachment(self, segment: Segment) -> None:
-        if self.__level == "1":
-            self.__targets = [self.__dataset_attributes]
-        elif self.__level == "5":
-            *key, period, code = segment[2]
+        self.__target = (self.__level, *chain.from_iterable(segment[2:3]))
+        if self.__target not in self.__found:
+            self.__found[self.__target] = self.__find(*self.__target)
+
+    def __find(self, level: str, *values: str) -> List[Dict[str, str]]:
+        # The rows (or data set) of an ARR, with a row of its own if none
+        if level == "1":
+            return [self.__dataset_attributes]
+        if level == "5":
+            *key, period, code = values
             series = ".".join(key)
-            self.__targets = [
+            return [
                 self.__observations.get((series, p))
                 or self.__add({"SERIES_KEY": series, "TIME_PERIOD": p})
                 for p in periods(period, code)
             ]
-        else:
-            self.__targets = self.__group(segment[2])
+        return self.__group(values)
 
-    def __group(self, key: List[str]) -> List[Dict[str, str]]:
+    def __group(self, key: Sequence[str]) -> List[Dict[str, str]]:
         # The rows of a series, or of the series of a group, whose key
         # has empty values for the dimensions it does not fix
         series = ".".join(key)
         if "" in key:
+            # The series are indexed by the values each mask fixes, once,
+            # so that each group is found at once
+            mask = tuple(bool(value) for value in key)
+            groups = self.__groups.get(mask)
+            if groups is None:
+                groups = self.__groups[mask] = {}
+                for name in self.__series:
+                    _add_series(groups, mask, name)
             rows = [
                 row
-                for name, rows in self.__series.items()
-                if _in_group(key, name)
-                for row in rows
+                for name in groups.get(_projection(mask, key), [])
+                for row in self.__series[name]
             ]
         else:
             rows = self.__series.get(series, [])
         return rows or [self.__add({"SERIES_KEY": series})]
 
     def __attribute(self, segment: Segment) -> None:
-        # Without a value after it, as in a delete message, it is empty
+        # Without a value after it, as in a delete message, it is empty.
+        # Read again for the same ARR, it is the last read.
         self.__id = _value(segment, 2)
-        for target in self.__targets:
-            target[self.__id] = ""
+        self.__values.pop((self.__target, self.__id), None)
+        self.__values[self.__target, self.__id] = ""
 
     def __code(self, segment: Segment) -> None:
-        for target in self.__targets:
-            target[self.__id] = _value(segment, 1)
+        self.__values[self.__target, self.__id] = _value(segment, 1)
 
     def __text(self, segment: Segment) -> None:
         # A text may be split in components, and in several FTX segments,
         # anywhere, even within a word, so they are joined as they are
         text = "".join(chain.from_iterable(segment[4:5]))
-        for target in self.__targets:
-            target[self.__id] = target.get(self.__id, "") + text
+        read = (self.__target, self.__id)
+        self.__values[read] = self.__values.get(read, "") + text
+
+    def __give(self) -> None:
+        # Gives each attribute of each ARR the value last read for it, in
+        # the order last read. The last value read for a row wins, as if
+        # each were given when read, but a value read again, as UNICEF
+        # does for a group with each of its series, is given once.
+        # A value read before any ARR is for no row.
+        for (target, name), value in self.__values.items():
+            for row in self.__found.get(target, []):
+                row[name] = value
 
     def __arr(self, segment: Segment) -> None:
         if _value(segment, 1) == "0":
@@ -227,11 +286,18 @@ class _Message:
             return
         key, period, code, first = _split(segment[2])
         series = ".".join(key)
+        alone = len(segment) == 3
         if not code:
+            if self.__action != ActionType.Delete or not alone:
+                raise Invalid(
+                    "Invalid SDMX-EDI period",
+                    f"{':'.join(segment[2])} has no period of a time "
+                    "format, and only a series to delete can lack one.",
+                )
             # A series, or a group of them, in a delete message
             self.__rows.append({"SERIES_KEY": series})
             return
-        if not first:
+        if not first and alone:
             # Periods without observations, in a delete message
             self.__rows.extend(
                 {"SERIES_KEY": series, "TIME_PERIOD": p}
@@ -289,12 +355,14 @@ def read_stream(
         NotImplemented: If a message is not a data message, but holds
             structure definitions (``BGM+73``) or a data set list
             (``BGM+DSL``).
-        Invalid: If a range of periods does not have one observation per
-            period, or a period is not valid.
+        Invalid: If a period is not valid, if a range of periods does not
+            have one observation per period, if observations have no
+            period, or if the interchange does not end with UNZ.
     """
     header = None
     datasets = []
     message = _Message()
+    tag = ""
     for segment in segments(chunks):
         tag = segment[0][0]
         if tag == "UNB":
@@ -305,4 +373,10 @@ def read_stream(
             datasets.append(message.dataset())
         else:
             message.read(segment)
+    if tag != "UNZ":
+        raise Invalid(
+            "Incomplete SDMX-EDI interchange",
+            "The interchange does not end with an UNZ segment, as when it "
+            "is cut short.",
+        )
     return header, datasets

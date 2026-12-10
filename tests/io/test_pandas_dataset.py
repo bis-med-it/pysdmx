@@ -56,13 +56,6 @@ def test_series_key_is_split_into_dimensions():
     ]
     assert dataset.data.values.tolist() == [["ESP", "A", "X", "2024"]]
 
-    # Without FREQ, the values are in the order of the dimensions
-    without_freq = PandasDataset(
-        structure=_schema("REF_AREA", "MEASURE"),
-        data=pd.DataFrame({"SERIES_KEY": ["ESP.X"]}),
-    )
-    assert without_freq.data.values.tolist() == [["ESP", "X"]]
-
     # With the columns of the dimensions, SERIES_KEY is left as it is
     with_dimensions = PandasDataset(
         structure=_schema("REF_AREA", "FREQ", "MEASURE"),

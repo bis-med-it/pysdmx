@@ -26,6 +26,8 @@ PATH_RULES = {
     "/tests/io/csv/sdmx21/reader/": ("data", True),
     "/tests/io/csv/sdmx21/writer/": ("data", False),
     "/tests/io/csv/test_csv_stream.py": ("data", True),
+    # Before /tests/io/edi/, as the first matching rule applies
+    "/tests/io/edi/test_get_datasets.py": ("xml_data", True),
     "/tests/io/edi/": ("data", True),
     "/tests/io/test_general_reader.py": ("data", False),
     "/tests/io/test_input_processor.py": ("data", True),

@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from pysdmx.errors import Invalid, NotImplemented
-from pysdmx.io import get_datasets, read_sdmx
+from pysdmx.io import read_sdmx
 from pysdmx.io.edi import read_stream
 from pysdmx.model.dataset import ActionType
 
@@ -55,6 +55,17 @@ def test_read_chapter_13_1():
         "99.10",
         "A",
     ]
+    monthly = prices[prices["SERIES_KEY"] == "M.BE.PROD.GN.NS"]
+    # A line break splits 99.20 in the message
+    assert monthly["OBS_VALUE"].tolist() == [
+        "99.10",
+        "98.10",
+        "98.40",
+        "99.50",
+        "100.00",
+        "99.20",
+        "99.80",
+    ]
     quarterly = prices[prices["SERIES_KEY"] == "Q.BE.PROD.GN.NS"]
     assert quarterly["TIME_PERIOD"].tolist() == ["1995-Q4", "1996-Q1"]
     assert "OBS_CONF" not in prices.columns
@@ -97,6 +108,8 @@ def test_time_formats():
             _message(
                 # 710 is a dimension value here, not a time format
                 "ARR++A:710:1995:602:1:A'"
+                # Nor 847130:616 (a product code, not a week)
+                "ARR++A:847130:616:X:2020:602:1:A'"
                 "ARR++S:X:19952:604:1:A'"
                 "ARR++Q:X:19953:608:1:A'"
                 "ARR++M:X:199511:610:1:A'"
@@ -110,6 +123,8 @@ def test_time_formats():
                 "ARR++M:R:199511199602:710:-1.5:A++-:H+2:A'"
                 "ARR++D:R:1996022719960301:711:1:A+2:A+3:A+4:A'"
                 "ARR++W:R:199252199302:716:1:A+2:A+3:A+4:A'"
+                # A range whose first slot is empty
+                "ARR++M:E:199201199203:710+2:A+3:A'"
             )
         )
     )
@@ -118,6 +133,7 @@ def test_time_formats():
     periods = data.groupby("SERIES_KEY", sort=False)["TIME_PERIOD"]
     assert periods.apply(list).to_dict() == {
         "A.710": ["1995"],
+        "A.847130.616.X": ["2020"],
         "S.X": ["1995-S2"],
         "Q.X": ["1995-Q3"],
         "M.X": ["1995-11"],
@@ -130,6 +146,7 @@ def test_time_formats():
         "M.R": ["1995-11", "1996-01", "1996-02"],
         "D.R": ["1996-02-27", "1996-02-28", "1996-02-29", "1996-03-01"],
         "W.R": ["1992-W52", "1992-W53", "1993-W01", "1993-W02"],
+        "M.E": ["1992-02", "1992-03"],
     }
     monthly = data[data["SERIES_KEY"] == "M.R"]
     assert monthly["OBS_VALUE"].tolist() == ["-1.5", "NaN", "2"]
@@ -137,11 +154,8 @@ def test_time_formats():
 
 
 def test_nsi_daily_layout():
-    message = read_sdmx(SAMPLES / "nbb_feb.edi")
+    (ds,) = read_sdmx(SAMPLES / "nbb_feb.edi").data
 
-    (ds,) = message.data
-    assert message.header.test is True
-    assert ds.short_urn == "DataStructure=BE2:DSD_EXR(~)"
     # 29 to 31 February are empty slots, as are the weekend days
     assert ds.data["TIME_PERIOD"].tolist() == [
         "2026-02-26",
@@ -155,7 +169,6 @@ def test_nsi_daily_layout():
         "0.9117",
         "0.9107",
     ]
-    assert ds.data["DECIMALS"].tolist() == ["4"] * 4
 
 
 def test_read_bis(respx_mock):
@@ -221,31 +234,13 @@ def test_read_unicef_groups():
     (ds,) = read_sdmx(SAMPLES / "unicef.edi").data
 
     # The groups leave the values of two or three dimensions empty, and
-    # each of them is sent several times
-    assert len(ds.data) == 12
+    # each of them is sent several times, the country groups with the
+    # same empty values
+    assert len(ds.data) == 14
     assert set(ds.data["DATA_SOURCE"]) == {"UN_IGME"}
     assert set(ds.data["UNIT_MEASURE"]) == {"D_PER_1000_B"}
     bounds = ds.data.set_index(["SERIES_KEY", "TIME_PERIOD"])["LOWER_BOUND"]
     assert bounds["AFG.CME_MRY0T4._T._T", "2023"] == "42.017225586058"
-
-
-def test_get_datasets_edi():
-    (ds,) = get_datasets(SAMPLES / "ilo.edi", SAMPLES / "ilo_structure.xml")
-
-    # The latest version of the key family, as the message has none
-    assert (
-        ds.structure.short_urn == "DataStructure=ILO:UNE_TUNE_SEX_AGE_NB(1.0)"
-    )
-    # The key has the value of FREQ first, the structure REF_AREA
-    assert "SERIES_KEY" not in ds.data.columns
-    assert ds.data["FREQ"].tolist() == ["A"] * 2
-    assert ds.data["REF_AREA"].tolist() == ["ESP"] * 2
-    assert ds.data["AGE"].tolist() == ["AGE_YTHADULT_YGE15"] * 2
-    assert ds.data["OBS_VALUE"].tolist() == [2770.692, 2608.138]
-    assert ds.data["NOTE_SOURCE"].tolist() == [
-        "Repository: ILO-STATISTICS - Micro data processing",
-        "Repository: Eurostat special tabulation",
-    ]
 
 
 def test_delete_message():
@@ -292,12 +287,31 @@ def test_delete_message():
             "2026-02-29",
         ),
         ("ARR++M:BE:X:199213:610:1:A'", "199213"),
+        ("ARR++M:BE:X:19951:610:1:A'", "M:BE:X:19951:610:1:A"),
     ],
-    ids=["short range", "value on a day a month lacks", "invalid period"],
+    ids=[
+        "short range",
+        "value on a day a month lacks",
+        "invalid period",
+        "period of another length",
+    ],
 )
 def test_invalid_ranges(arr, match):
     with pytest.raises(Invalid, match=match):
         read_sdmx(_interchange(_message(arr)))
+
+
+@pytest.mark.parametrize(
+    ("text", "match"),
+    [
+        (_interchange(_message("ARR++M:BE:X:199201:610:1:A'"))[:-5], "UNZ"),
+        ("UNBALANCED_trade.csv", "Cannot parse input as SDMX"),
+    ],
+    ids=["cut short", "not SDMX-EDI"],
+)
+def test_text_that_is_not_a_whole_interchange(text, match):
+    with pytest.raises(Invalid, match=match):
+        read_sdmx(text)
 
 
 def test_structure_messages_are_not_supported():

@@ -137,8 +137,9 @@ Notes
 
 - **Encoding.** SDMX-EDI messages are in ISO 8859-1. A message is decoded
   as UTF-8, or from a URL with the charset declared by the service, and
-  the bytes that are not in that encoding as ISO 8859-1. So messages in
-  either encoding are read, even from services that declare UTF-8 for
+  the bytes that are not in that encoding as Windows-1252 (ISO 8859-1
+  with characters such as ’ and € instead of control ones). So messages
+  in either encoding are read, even from services that declare UTF-8 for
   ISO 8859-1 messages.
 - **Missing values.** An observation sent as missing (``-`` by default)
   has the value ``NaN`` and keeps its status.

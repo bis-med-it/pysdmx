@@ -23,7 +23,7 @@ import msgspec
 
 from pysdmx.errors import Invalid, NotImplemented
 from pysdmx.io.format import Format
-from pysdmx.util._net_utils import GZIP_MAGIC, LATIN_1_FALLBACK
+from pysdmx.util._net_utils import GZIP_MAGIC, WINDOWS_1252_FALLBACK
 
 SCHEMA_ROOT_31 = "http://www.sdmx.org/resources/sdmxml/schemas/v3_1/"
 SCHEMA_ROOT_30 = "http://www.sdmx.org/resources/sdmxml/schemas/v3_0/"
@@ -45,9 +45,10 @@ def __check_xml(input_str: str) -> bool:
 
 
 def __check_edi(input_str: str) -> bool:
-    # An SDMX-EDI interchange starts with UNA, or with UNB when the default
-    # service characters are used
-    return input_str.startswith(("UNA", "UNB"))
+    # An SDMX-EDI interchange starts with UNB, after UNA and its six
+    # service characters unless the default ones are used
+    edi = re.match(r"UNA.{6}\s*UNB|UNB\+", input_str, re.DOTALL)
+    return edi is not None
 
 
 def __check_csv(input_str: str) -> bool:
@@ -227,7 +228,7 @@ def __binary_chunks(data: BinaryIO) -> Generator[str, None, None]:
     if magic == GZIP_MAGIC:
         binary = gzip.GzipFile(fileobj=data)
     with TextIOWrapper(
-        binary, encoding="utf-8-sig", errors=LATIN_1_FALLBACK
+        binary, encoding="utf-8-sig", errors=WINDOWS_1252_FALLBACK
     ) as f:
         yield from __read_text(f)
 
@@ -413,7 +414,8 @@ def stream_sdmx(
 
     The text is decoded as UTF-8, or from a URL with the charset declared
     by the service, and the bytes that are not in that encoding as
-    ISO 8859-1. The format of an SDMX-ML, SDMX-CSV or SDMX-EDI
+    Windows-1252 (ISO 8859-1 with characters such as ’ and € instead of
+    control ones). The format of an SDMX-ML, SDMX-CSV or SDMX-EDI
     message is detected from its first characters or lines, without
     reading the rest of it; any other input is read whole to detect its
     format.
