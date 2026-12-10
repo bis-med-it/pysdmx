@@ -181,7 +181,7 @@ class JsonMetadataStructure(MaintainableType, frozen=True, omit_defaults=True):
     ) -> MetadataStructure:
         """Map to pysdmx model class."""
         c = (
-            self.metadataStructureComponents.to_model(  # type: ignore[union-attr]
+            self.metadataStructureComponents.to_model(
                 cs,
                 cls,
                 vls,

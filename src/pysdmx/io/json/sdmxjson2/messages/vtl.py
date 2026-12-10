@@ -133,7 +133,7 @@ class JsonCustomTypeScheme(ItemSchemeType, frozen=True, omit_defaults=True):
                 [JsonAnnotation.from_model(a) for a in cts.annotations]
             ),
             isPartial=cts.is_partial,
-            vtlVersion=cts.vtl_version,  # type: ignore[arg-type]
+            vtlVersion=cts.vtl_version,
             customTypes=tuple(
                 [JsonCustomType.from_model(i) for i in cts.items]
             ),
@@ -236,7 +236,7 @@ class JsonNamePersonalisationScheme(
                 [JsonAnnotation.from_model(a) for a in nps.annotations]
             ),
             isPartial=nps.is_partial,
-            vtlVersion=nps.vtl_version,  # type: ignore[arg-type]
+            vtlVersion=nps.vtl_version,
             namePersonalisations=tuple(
                 [JsonNamePersonalisation.from_model(i) for i in nps.items]
             ),
@@ -373,7 +373,7 @@ class JsonUserDefinedOperatorScheme(
                 [JsonAnnotation.from_model(a) for a in udos.annotations]
             ),
             isPartial=udos.is_partial,
-            vtlVersion=udos.vtl_version,  # type: ignore[arg-type]
+            vtlVersion=udos.vtl_version,
             vtlMappingScheme=vtl_mapping_ref,
             rulesetSchemes=ruleset_refs,
             userDefinedOperators=tuple(
@@ -511,7 +511,7 @@ class JsonRulesetScheme(ItemSchemeType, frozen=True, omit_defaults=True):
                 [JsonAnnotation.from_model(a) for a in rss.annotations]
             ),
             isPartial=rss.is_partial,
-            vtlVersion=rss.vtl_version,  # type: ignore[arg-type]
+            vtlVersion=rss.vtl_version,
             vtlMappingScheme=vtl_mapping_ref,
             rulesets=tuple([JsonRuleset.from_model(i) for i in rss.items]),
         )

@@ -573,15 +573,14 @@ class JsonDataStructure(MaintainableType, frozen=True, omit_defaults=True):
     ) -> DataStructureDefinition:
         """Map to pysdmx model class."""
         c, grps = (
-            self.dataStructureComponents.to_model(  # type: ignore[union-attr]
+            self.dataStructureComponents.to_model(
                 cs,
                 cls,
                 vls,
                 constraints,
             )
             if self.dataStructureComponents
-            else Components(()),
-            (),
+            else (Components(()), ())
         )
         return DataStructureDefinition(
             id=self.id,
