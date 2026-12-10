@@ -11,6 +11,9 @@ class Format(Enum):
     DATA_SDMX_CSV_1_0_0 = f"{_BASE}data+csv;version=1.0.0"
     DATA_SDMX_CSV_2_0_0 = f"{_BASE}data+csv;version=2.0.0"
     DATA_SDMX_CSV_2_1_0 = f"{_BASE}data+csv;version=2.1.0"
+    DATA_SDMX_EDI_2_1 = f"{_BASE}edidata"
+    # SDMX-EDI is the same in SDMX 2.0 and 2.1, so this is an alias
+    DATA_SDMX_EDI_2_0 = f"{_BASE}edidata"
     DATA_SDMX_JSON_1_0_0 = f"{_BASE}data+json;version=1.0.0"
     DATA_SDMX_JSON_2_0_0 = f"{_BASE}data+json;version=2.0.0"
     DATA_SDMX_JSON_2_1_0 = f"{_BASE}data+json;version=2.1.0"

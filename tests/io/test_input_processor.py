@@ -169,6 +169,14 @@ def test_sdmx_ml_20_other_message():
         )
 
 
+def test_process_string_to_read_edi():
+    edi = "UNB+UNOC:3+S+R+261210:1200+IREF1++SDMX-EDI'"
+
+    assert process_string_to_read(edi)[1] is Format.DATA_SDMX_EDI_2_1
+    # SDMX-EDI is the same in SDMX 2.0 and 2.1
+    assert Format.DATA_SDMX_EDI_2_0 is Format.DATA_SDMX_EDI_2_1
+
+
 def test_process_string_to_read_one_line_json_data(one_line_jsondata):
     # Issue #658: a one-line SDMX-JSON message has enough commas and
     # quotes to be misdetected as SDMX-CSV

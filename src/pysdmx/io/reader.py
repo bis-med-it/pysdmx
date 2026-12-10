@@ -41,10 +41,10 @@ def read_sdmx(  # noqa: C901
 
     Check the :ref:`formats supported <io-reader-formats-supported>`
 
-    SDMX-ML and SDMX-CSV data messages are read in a single pass, while
-    the file is read or the URL downloaded, without holding the whole
-    message in memory. The validation of SDMX-ML data messages against
-    the XSD happens in the same pass.
+    SDMX-ML, SDMX-CSV and SDMX-EDI data messages are read in a single
+    pass, while the file is read or the URL downloaded, without holding
+    the whole message in memory. The validation of SDMX-ML data messages
+    against the XSD happens in the same pass.
 
     A message compressed with gzip (e.g. a ``.gz`` file, or a response of
     Eurostat's SDMX API) is detected from its first bytes and decompressed
@@ -122,6 +122,8 @@ def read_sdmx(  # noqa: C901
             Format.DATA_SDMX_CSV_2_1_0,
         ):
             return __read_sdmx_csv_data(chunks, read_format)
+        if read_format == Format.DATA_SDMX_EDI_2_1:
+            return __read_sdmx_edi_data(chunks)
         input_str = "".join(chunks)
 
     header = None
@@ -284,6 +286,15 @@ def __read_sdmx_csv_data(
         from pysdmx.io.csv.sdmx21.reader import read_stream
 
     return Message(header=None, data=read_stream(chunks))
+
+
+def __read_sdmx_edi_data(chunks: Iterator[str]) -> Message:
+    """Reads an SDMX-EDI interchange of data messages in a single pass."""
+    # Imported here, as the other readers, as it needs the data extra
+    from pysdmx.io.edi import read_stream
+
+    header, datasets = read_stream(chunks)
+    return Message(header=header, data=datasets)
 
 
 def __manage_dataset_level_attributes(dataset: Dataset) -> None:

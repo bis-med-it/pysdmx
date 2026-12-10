@@ -44,6 +44,12 @@ def __check_xml(input_str: str) -> bool:
     return input_str[:5] == "<?xml"
 
 
+def __check_edi(input_str: str) -> bool:
+    # An SDMX-EDI interchange starts with UNA, or with UNB when the default
+    # service characters are used
+    return input_str.startswith(("UNA", "UNB"))
+
+
 def __check_csv(input_str: str) -> bool:
     # JSON ({ or [) and XML (<) documents are never SDMX-CSV, but a
     # one-line document has enough commas and quotes to fool the sniffer.
@@ -198,6 +204,8 @@ def __check_sdmx_str(input_str: str) -> Tuple[str, Format]:
     """Attempts to infer the SDMX format of the input string."""
     if __check_xml(input_str):
         return __get_sdmx_ml_flavour(input_str)
+    if __check_edi(input_str):
+        return input_str, Format.DATA_SDMX_EDI_2_1
     if __check_csv(input_str):
         return __get_sdmx_csv_flavour(input_str)
     if __check_json(input_str):
@@ -425,6 +433,8 @@ def stream_sdmx(
         head, _ = head_and_rest(chunks)
         if __check_xml(head):
             _, read_format = __get_sdmx_ml_flavour(head)
+        elif __check_edi(head):
+            read_format = Format.DATA_SDMX_EDI_2_1
         else:
             head, sample = __csv_head(head, chunks)
             if __check_csv(sample):
