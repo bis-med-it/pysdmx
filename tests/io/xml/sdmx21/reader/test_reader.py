@@ -60,6 +60,7 @@ from pysdmx.model import (
     VtlDataflowMapping,
     VtlMappingScheme,
 )
+from pysdmx.model.dataset import ActionType
 from pysdmx.model.submission import SubmissionResult
 from pysdmx.model.vtl import Ruleset, Transformation, UserDefinedOperator
 
@@ -2017,3 +2018,12 @@ def test_header_prepared_keeps_its_timezone(samples_folder):
     header = read_sdmx(input_str).header
 
     assert header.prepared.isoformat() == "2010-11-13T08:00:33+08:00"
+
+
+def test_dataset_without_action_takes_header_action(multiple_groups_path):
+    # The header gives Replace; the DataSet no longer gives an action
+    text = multiple_groups_path.read_text().replace(' action="Replace"', "")
+
+    message = read_sdmx(text)
+
+    assert message.data[0].action == ActionType.Replace
