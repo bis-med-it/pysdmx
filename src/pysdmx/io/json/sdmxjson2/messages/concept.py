@@ -120,10 +120,7 @@ class JsonConceptScheme(ItemSchemeType, frozen=True, omit_defaults=True):
 
     def to_model(self, codelists: CodelistIndex) -> ConceptScheme:
         """Converts a JsonConceptScheme to a standard concept scheme."""
-        urn = (
-            "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept="
-            f"{self.agency}:{self.id}({self.version})."
-        )
+        urn = self._concepts_urn()
         concepts = [c.to_model(codelists, urn + c.id) for c in self.concepts]
         return ConceptScheme(
             id=self.id,
@@ -139,6 +136,13 @@ class JsonConceptScheme(ItemSchemeType, frozen=True, omit_defaults=True):
             is_partial=self.isPartial,
             valid_from=ensure_tz_aware(self.validFrom),
             valid_to=ensure_tz_aware(self.validTo),
+        )
+
+    def _concepts_urn(self) -> str:
+        """Returns the URN of the concepts of the scheme, without their id."""
+        return (
+            "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept="
+            f"{self.agency}:{self.id}({self.version})."
         )
 
     @classmethod
@@ -182,12 +186,16 @@ class ConceptResolver:
             have the same agency, id and version, the first one is used.
         codelists: The codelists and value lists the concepts may be
             coded with.
+        converted: The same concept schemes, in the same order, if they
+            have already been converted with the same codelists and
+            value lists. Their concepts are then not converted again.
     """
 
     def __init__(
         self,
         schemes: Sequence[JsonConceptScheme],
         codelists: CodelistIndex,
+        converted: Sequence[ConceptScheme] = (),
     ) -> None:
         """Instantiates the resolver."""
         # Reversed, so that the first of two schemes (or two concepts)
@@ -200,6 +208,13 @@ class ConceptResolver:
         }
         self.__codelists = codelists
         self.__resolved: Dict[str, Union[Concept, ItemReference]] = {}
+        # The concepts converted with their scheme are the ones returned
+        # for the references to them (the first one, should two concepts
+        # have the same URN).
+        for scheme, model in zip(schemes, converted):
+            urn = scheme._concepts_urn()
+            for c in model.concepts:
+                self.__resolved.setdefault(urn + c.id, c)
 
     def resolve(self, urn: str) -> Union[Concept, ItemReference]:
         """Returns the concept a URN refers to.

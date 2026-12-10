@@ -97,7 +97,8 @@ class JsonStructures(Struct, frozen=True, omit_defaults=True):
         valuelists = [i.to_model() for i in self.valueLists]
         cls = index_codelists(codelists)
         enums = index_codelists([*codelists, *valuelists])
-        concepts = ConceptResolver(self.conceptSchemes, enums)
+        concept_schemes = [i.to_model(enums) for i in self.conceptSchemes]
+        concepts = ConceptResolver(self.conceptSchemes, enums, concept_schemes)
         dsds = [i.to_model(concepts, enums, ()) for i in self.dataStructures]
         structures: List[
             Union[MaintainableArtefact, AvailabilityConstraint]
@@ -109,7 +110,7 @@ class JsonStructures(Struct, frozen=True, omit_defaults=True):
         structures.extend(i.to_model() for i in self.categorisations)
         structures.extend(i.to_model() for i in self.categorySchemes)
         structures.extend(codelists)
-        structures.extend(i.to_model(cls) for i in self.conceptSchemes)
+        structures.extend(concept_schemes)
         structures.extend(i.to_model() for i in self.customTypeSchemes)
         structures.extend(i.to_model() for i in self.dataConstraints)
         structures.extend(i.to_model() for i in self.dataConsumerSchemes)

@@ -1,3 +1,4 @@
+import json
 from datetime import timezone
 
 import msgspec
@@ -62,6 +63,32 @@ def test_structure_reader(body):
     assert len(msg.get_hierarchy_associations()) == 0
     assert len(msg.get_custom_type_schemes()) == 0
     assert len(msg.get_name_personalisation_schemes()) == 0
+
+
+def test_concept_coded_with_a_value_list():
+    with open("tests/api/fmr/samples/dsd/dsd.json", "rb") as f:
+        doc = json.loads(f.read())
+    # The value list becomes the core representation of the concept
+    concept = next(
+        c
+        for c in doc["data"]["conceptSchemes"][0]["concepts"]
+        if c["id"] == "AVAILABILITY"
+    )
+    concept["coreRepresentation"] = {
+        "enumeration": (
+            "urn:sdmx:org.sdmx.infomodel.codelist."
+            "ValueList=BIS:CL_AVAILABILITY(1.0)"
+        )
+    }
+
+    res = msgspec.json.Decoder(JsonStructureMessage).decode(json.dumps(doc))
+    msg = res.to_model()
+
+    in_scheme = msg.get_concept_schemes()[0]["AVAILABILITY"]
+    dsd = msg.get_data_structure_definitions()[0]
+    in_component = dsd.components["AVAILABILITY"].concept
+    assert in_scheme.codes == msg.get_value_lists()[0]
+    assert in_component == in_scheme
 
 
 def test_get_json2_invalid_structure():
