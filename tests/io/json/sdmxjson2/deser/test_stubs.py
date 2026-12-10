@@ -213,7 +213,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonCustomTypeScheme,
             (),
-            {"vtlVersion": "1.0"},
+            {},
             "STUB",
             "Stub artefact",
             id="custom-type-scheme",
@@ -221,7 +221,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonNamePersonalisationScheme,
             (),
-            {"vtlVersion": "1.0"},
+            {},
             "STUB",
             "Stub artefact",
             id="name-personalisation-scheme",
@@ -229,7 +229,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonRulesetScheme,
             (),
-            {"vtlVersion": "1.0"},
+            {},
             "STUB",
             "Stub artefact",
             id="ruleset-scheme",
@@ -245,7 +245,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonUserDefinedOperatorScheme,
             (),
-            {"vtlVersion": "1.0"},
+            {},
             "STUB",
             "Stub artefact",
             id="user-defined-operator-scheme",

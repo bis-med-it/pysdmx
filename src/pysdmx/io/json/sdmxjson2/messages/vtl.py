@@ -85,7 +85,7 @@ class JsonCustomType(NameableType, frozen=True, omit_defaults=True):
 class JsonCustomTypeScheme(ItemSchemeType, frozen=True, omit_defaults=True):
     """SDMX-JSON payload for custom type schemes."""
 
-    vtlVersion: str = ""
+    vtlVersion: Optional[str] = None
     customTypes: Sequence[JsonCustomType] = ()
 
     def to_model(self) -> CustomTypeScheme:
@@ -186,7 +186,7 @@ class JsonNamePersonalisationScheme(
 ):
     """SDMX-JSON payload for name personalisation schemes."""
 
-    vtlVersion: str = ""
+    vtlVersion: Optional[str] = None
     namePersonalisations: Sequence[JsonNamePersonalisation] = ()
 
     def to_model(self) -> NamePersonalisationScheme:
@@ -283,7 +283,7 @@ class JsonUserDefinedOperatorScheme(
 ):
     """SDMX-JSON payload for user defined operator schemes."""
 
-    vtlVersion: str = ""
+    vtlVersion: Optional[str] = None
     userDefinedOperators: Sequence[JsonUserDefinedOperator] = ()
     vtlMappingScheme: Optional[str] = None
     rulesetSchemes: Sequence[str] = ()
@@ -442,7 +442,7 @@ class JsonRuleset(Struct, frozen=True, omit_defaults=True):
 class JsonRulesetScheme(ItemSchemeType, frozen=True, omit_defaults=True):
     """SDMX-JSON payload for ruleset schemes."""
 
-    vtlVersion: str = ""
+    vtlVersion: Optional[str] = None
     rulesets: Sequence[JsonRuleset] = ()
     vtlMappingScheme: Optional[str] = None
 
