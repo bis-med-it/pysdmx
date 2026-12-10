@@ -129,6 +129,7 @@ def test_structure_maintenance(
     assert "Authorization" in request.headers
     expected = __compute_pwd(user, pwd)
     assert request.headers["Authorization"] == expected
+    assert request.headers["Content-Type"] == "application/json"
 
     # Check content
     msg = (
@@ -194,6 +195,7 @@ def test_report_maintenance(
     assert "Authorization" in request.headers
     expected = __compute_pwd(user, pwd)
     assert request.headers["Authorization"] == expected
+    assert request.headers["Content-Type"] == "application/json"
 
     # Check content
     msg = (

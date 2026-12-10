@@ -348,15 +348,9 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
             action: How to apply the changes in case of already existing
                 structures.
             structure_format: The SDMX structure format the structures are
-                sent in. Defaults to SDMX-JSON 2.0. FMR 12.5 reads
-                SDMX-JSON 2.0, SDMX-ML 2.1 and SDMX-ML 3.0, and rejects
-                SDMX-JSON 2.1 and SDMX-ML 3.1. SDMX-ML 2.1 is the only
-                format with ``isFinal``: the FMR stores the structures
-                sent in SDMX-JSON 2.0 or SDMX-ML 3.0 as not final,
-                whatever their version, so use SDMX-ML 2.1 to upload
-                final structures. SDMX-ML formats are sent as
-                ``application/xml`` and need the ``pysdmx[xml]`` extra;
-                SDMX-JSON formats are sent as ``application/text``.
+                sent in. SDMX-ML formats are sent as ``application/xml``
+                and need the ``pysdmx[xml]`` extra; SDMX-JSON formats are
+                sent as ``application/json``.
 
         Raises:
             Invalid: If the structures cannot be written in
@@ -393,8 +387,9 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
                 structures, structure_format, header=header, prettyprint=False
             ),
         )
+        # The FMR does not accept the SDMX media types as Content-Type
         xml = "+xml" in structure_format.value
-        content_type = "application/xml" if xml else "application/text"
+        content_type = "application/xml" if xml else "application/json"
         endpoint = f"{self._api_endpoint}/ws/secure/sdmxapi/rest"
         return self.__post(body, content_type, action, endpoint)
 
@@ -423,4 +418,4 @@ class RegistryMaintenanceClient(RegistryTransactionsClient):
             serializers.metadata_message.from_model(message)
         )
         endpoint = f"{self._api_endpoint}/ws/secure/sdmx/v2/metadata"
-        return self.__post(body, "application/text", action, endpoint)
+        return self.__post(body, "application/json", action, endpoint)
