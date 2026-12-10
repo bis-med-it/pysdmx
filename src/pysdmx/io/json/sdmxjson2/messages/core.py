@@ -310,9 +310,11 @@ class JsonRepresentation(msgspec.Struct, frozen=True, omit_defaults=True):
             # component has both a local and a core representations, only
             # the relevant one (i.e. the local one) will be included in
             # the schema.
-            if a is not None:
-                codes = [c for c in a.codes if not valid or c.id in valid]
+            if a is not None and valid:
+                codes = [c for c in a.codes if c.id in valid]
                 return msgspec.structs.replace(a, items=tuple(codes))
+            # Without a constraint, the codelist is shared, not copied.
+            return a
         return None
 
     def to_array_def(self) -> Optional[ArrayBoundaries]:
