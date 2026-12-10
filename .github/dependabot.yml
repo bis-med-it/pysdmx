@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Dependency ranges in pyproject.toml state the versions pysdmx works
+    # with: updates only change poetry.lock.
+    versioning-strategy: lockfile-only
+    # Security updates only: no pull requests for regular version updates.
+    open-pull-requests-limit: 0
