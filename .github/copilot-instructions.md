@@ -72,6 +72,11 @@ Models use `msgspec.Struct` (frozen, immutable). Validation happens in `__post_i
 | `xml` | lxml, xmltodict, sdmxschemas | XML format I/O |
 | `all` | All of the above | Everything |
 
+### Dependency Ranges
+
+- The minimum version of a dependency in `pyproject.toml` is the lowest one pysdmx works with. Never raise a minimum to resolve a security alert: update `poetry.lock` instead (Dependabot is set to `lockfile-only`).
+- The Ubuntu 24.04 workflow runs `.github/scripts/check_apt_versions.py`, which checks the declared ranges against the APT packages. Record the secure minimum of a dependency there (`SECURE_MINIMUM`): a lower APT version is accepted only from the `<release>-security` pocket.
+
 ## Documentation (`docs/`)
 
 Sphinx-based documentation published at <https://bis-med-it.github.io/pysdmx>.
