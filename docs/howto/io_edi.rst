@@ -40,6 +40,16 @@ of the interchange as a :mod:`Pandas Dataset <pysdmx.io.pd.PandasDataset>`:
     # 0  A.ESP.UNE_TUNE_NB.SEX_T.AGE_YTHADULT_YGE15        2024  2770.692
     # 1  A.ESP.UNE_TUNE_NB.SEX_T.AGE_YTHADULT_YGE15        2025  2608.138
 
+A message can also be read from a URL. Services built on the FMR, such as
+those of the BIS and UNICEF, send SDMX-EDI when the query asks for it with
+``format=sdmx-edi``:
+
+.. code-block:: python
+
+    message = read_sdmx(
+        "https://stats.bis.org/api/v1/data/WS_CBPOL/M.BR?format=sdmx-edi"
+    )
+
 Each dataset holds the data of one message:
 
 - Its structure is the latest version (``~``) of the key family of the
@@ -125,10 +135,11 @@ data format, with :meth:`pysdmx.io.write_sdmx`:
 Notes
 -----
 
-- **Encoding.** SDMX-EDI messages are in ISO 8859-1. A file or a
-  ``BytesIO`` is decoded as UTF-8, and the bytes that are not UTF-8 as
-  ISO 8859-1, so messages in either encoding are read. A message from a
-  URL is decoded with the charset declared by the service.
+- **Encoding.** SDMX-EDI messages are in ISO 8859-1. A message is decoded
+  as UTF-8, or from a URL with the charset declared by the service, and
+  the bytes that are not in that encoding as ISO 8859-1. So messages in
+  either encoding are read, even from services that declare UTF-8 for
+  ISO 8859-1 messages.
 - **Missing values.** An observation sent as missing (``-`` by default)
   has the value ``NaN`` and keeps its status.
 - **Empty values.** An observation left empty in a range of periods was

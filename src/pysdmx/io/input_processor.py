@@ -1,6 +1,5 @@
 """Processes the input that comes into read_sdmx function."""
 
-import codecs
 import contextlib
 import csv
 import gzip
@@ -24,7 +23,7 @@ import msgspec
 
 from pysdmx.errors import Invalid, NotImplemented
 from pysdmx.io.format import Format
-from pysdmx.util._net_utils import GZIP_MAGIC
+from pysdmx.util._net_utils import GZIP_MAGIC, LATIN_1_FALLBACK
 
 SCHEMA_ROOT_31 = "http://www.sdmx.org/resources/sdmxml/schemas/v3_1/"
 SCHEMA_ROOT_30 = "http://www.sdmx.org/resources/sdmxml/schemas/v3_0/"
@@ -35,22 +34,6 @@ ROOT_ELEMENT = re.compile(r"<(?![?!])(?:[\w.-]+:)?([\w.-]+)")
 READ_CHUNK_CHARS = 65536
 # Seconds to wait for each network operation when reading from a URL
 URL_TIMEOUT = 600.0
-# The error handler that decodes the bytes that are not UTF-8
-LATIN_1_FALLBACK = "pysdmx-latin-1"
-
-
-def __latin_1(error: UnicodeError) -> Tuple[str, int]:
-    """Decodes the bytes that are not UTF-8 as ISO 8859-1.
-
-    So that ISO 8859-1 text, as in SDMX-EDI messages, is read.
-    """
-    if not isinstance(error, UnicodeDecodeError):  # pragma: no cover
-        # Only used to decode, never to encode
-        raise error
-    return error.object[error.start : error.end].decode("latin-1"), error.end
-
-
-codecs.register_error(LATIN_1_FALLBACK, __latin_1)
 
 
 def __remove_bom(input_string: str) -> str:
@@ -428,8 +411,9 @@ def stream_sdmx(
 ) -> Tuple[Generator[str, None, None], Format]:
     """Processes the input that comes into read_sdmx, as a stream of text.
 
-    A file or a BytesIO is decoded as UTF-8, or ISO 8859-1 for the bytes
-    that are not UTF-8. The format of an SDMX-ML, SDMX-CSV or SDMX-EDI
+    The text is decoded as UTF-8, or from a URL with the charset declared
+    by the service, and the bytes that are not in that encoding as
+    ISO 8859-1. The format of an SDMX-ML, SDMX-CSV or SDMX-EDI
     message is detected from its first characters or lines, without
     reading the rest of it; any other input is read whole to detect its
     format.

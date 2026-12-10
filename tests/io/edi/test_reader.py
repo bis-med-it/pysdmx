@@ -2,6 +2,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
 import pandas as pd
 import pytest
 
@@ -157,7 +158,7 @@ def test_nsi_daily_layout():
     assert ds.data["DECIMALS"].tolist() == ["4"] * 4
 
 
-def test_read_bis():
+def test_read_bis(respx_mock):
     message = read_sdmx(SAMPLES / "bis_br.edi")
 
     (ds,) = message.data
@@ -202,6 +203,18 @@ def test_read_bis():
     text = (SAMPLES / "bis_br.edi").read_text(encoding="latin-1")
     _, (read,) = read_stream(re.split(r"(?<=\?)", text))
     pd.testing.assert_frame_equal(read.data, ds.data)
+
+    # As from BIS, which says that its SDMX-EDI is UTF-8
+    url = "https://bis.example/api/v1/data/WS_CBPOL/M.BR?format=sdmx-edi"
+    respx_mock.get(url).mock(
+        return_value=httpx.Response(
+            200,
+            content=(SAMPLES / "bis_br.edi").read_bytes(),
+            headers={"Content-Type": "text/plain;charset=UTF-8"},
+        )
+    )
+    (from_url,) = read_sdmx(url).data
+    pd.testing.assert_frame_equal(from_url.data, ds.data)
 
 
 def test_read_unicef_groups():

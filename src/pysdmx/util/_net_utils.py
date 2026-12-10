@@ -1,3 +1,4 @@
+import codecs
 import zlib
 from typing import (
     AsyncGenerator,
@@ -6,6 +7,7 @@ from typing import (
     Iterable,
     NoReturn,
     Optional,
+    Tuple,
     Union,
 )
 
@@ -15,6 +17,24 @@ from pysdmx import errors
 
 # First bytes of a gzip stream
 GZIP_MAGIC = b"\x1f\x8b"
+# The error handler that decodes as ISO 8859-1 the bytes that are not in
+# the encoding of a text
+LATIN_1_FALLBACK = "pysdmx-latin-1"
+
+
+def _latin_1(error: UnicodeError) -> Tuple[str, int]:
+    """Decodes as ISO 8859-1 the bytes that are not in the encoding.
+
+    So that ISO 8859-1 text, as in SDMX-EDI messages, is read, even when
+    it is said to be UTF-8.
+    """
+    if not isinstance(error, UnicodeDecodeError):  # pragma: no cover
+        # Only used to decode, never to encode
+        raise error
+    return error.object[error.start : error.end].decode("latin-1"), error.end
+
+
+codecs.register_error(LATIN_1_FALLBACK, _latin_1)
 
 
 def map_httpx_errors(
