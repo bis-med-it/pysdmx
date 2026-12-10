@@ -1,3 +1,5 @@
+from msgspec.structs import replace
+
 from pysdmx.errors import Invalid, NotFound
 from pysdmx.model import Reference
 from pysdmx.model.dataflow import (
@@ -39,23 +41,6 @@ def _resolve_dsd(
         ) from None
 
 
-def _build_schema(
-    context: str,
-    dataset_ref: Reference,
-    dsd: DataStructureDefinition,
-) -> Schema:
-    """Build a Schema from a resolved DSD."""
-    return Schema(
-        context=context,  # type: ignore[arg-type]
-        id=dataset_ref.id,
-        version=dataset_ref.version,
-        agency=dataset_ref.agency,
-        groups=dsd.groups,
-        components=dsd.components,
-        artefacts=dsd.to_schema().artefacts,
-    )
-
-
 def schema_generator(
     message: Message,
     dataset_ref: Reference,
@@ -78,7 +63,7 @@ def schema_generator(
                 f"Missing Dataflow {dataset_ref} in structures message.",
             ) from None
         dsd = _resolve_dsd(dataflow, message, dataset_ref, "Dataflow")
-        return _build_schema(context, dataset_ref, dsd)
+        return replace(dataflow, structure=dsd).to_schema()
     elif context == "provisionagreement":
         try:
             prov_agree = message.get_provision_agreement(
@@ -104,7 +89,7 @@ def schema_generator(
         dsd = _resolve_dsd(
             dataflow, message, dataset_ref, "Provision Agreement"
         )
-        return _build_schema(context, dataset_ref, dsd)
+        return prov_agree.to_schema(replace(dataflow, structure=dsd))
     else:
         raise Invalid(
             f"Unknown context: {context}",
