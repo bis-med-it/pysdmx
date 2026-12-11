@@ -1,6 +1,6 @@
 """Collection of SDMX-JSON schemas for generic structure messages."""
 
-from typing import Literal, Sequence, Set, Union
+from typing import List, Literal, Sequence, Set, Union
 
 from msgspec import Struct, field
 
@@ -16,13 +16,19 @@ from pysdmx.io.json.sdmxjson2.messages.code import (
     JsonHierarchyAssociation,
     JsonValuelist,
 )
-from pysdmx.io.json.sdmxjson2.messages.concept import JsonConceptScheme
+from pysdmx.io.json.sdmxjson2.messages.concept import (
+    ConceptResolver,
+    JsonConceptScheme,
+)
 from pysdmx.io.json.sdmxjson2.messages.constraint import (
     JsonAvailabilityConstraint,
     JsonDataConstraint,
 )
 from pysdmx.io.json.sdmxjson2.messages.consumer import JsonDataConsumerScheme
-from pysdmx.io.json.sdmxjson2.messages.core import JsonHeader
+from pysdmx.io.json.sdmxjson2.messages.core import (
+    JsonHeader,
+    index_codelists,
+)
 from pysdmx.io.json.sdmxjson2.messages.dataflow import JsonDataflow
 from pysdmx.io.json.sdmxjson2.messages.dsd import JsonDataStructure
 from pysdmx.io.json.sdmxjson2.messages.map import (
@@ -87,28 +93,30 @@ class JsonStructures(Struct, frozen=True, omit_defaults=True):
         self,
     ) -> Sequence[Union[MaintainableArtefact, AvailabilityConstraint]]:
         """Map to pysdmx artefacts."""
-        structures = []  # type: ignore[var-annotated]
+        codelists = [i.to_model() for i in self.codelists]
+        valuelists = [i.to_model() for i in self.valueLists]
+        cls = index_codelists(codelists)
+        enums = index_codelists([*codelists, *valuelists])
+        concept_schemes = [i.to_model(enums) for i in self.conceptSchemes]
+        concepts = ConceptResolver(self.conceptSchemes, enums, concept_schemes)
+        dsds = [i.to_model(concepts, enums, ()) for i in self.dataStructures]
+        structures: List[
+            Union[MaintainableArtefact, AvailabilityConstraint]
+        ] = []
         structures.extend(
             i.to_model(self.dataflows) for i in self.agencySchemes
         )
         structures.extend(i.to_model() for i in self.availabilityConstraints)
         structures.extend(i.to_model() for i in self.categorisations)
         structures.extend(i.to_model() for i in self.categorySchemes)
-        structures.extend(i.to_model() for i in self.codelists)
-        structures.extend(
-            i.to_model(self.codelists) for i in self.conceptSchemes
-        )
+        structures.extend(codelists)
+        structures.extend(concept_schemes)
         structures.extend(i.to_model() for i in self.customTypeSchemes)
         structures.extend(i.to_model() for i in self.dataConstraints)
         structures.extend(i.to_model() for i in self.dataConsumerSchemes)
         structures.extend(
             i.to_model(
-                self.dataStructures,
-                self.conceptSchemes,
-                self.valueLists,
-                self.codelists,
-                self.dataConstraints,
-                self.availabilityConstraints,
+                dsds, self.dataConstraints, self.availabilityConstraints
             )
             for i in self.dataflows
         )
@@ -116,15 +124,10 @@ class JsonStructures(Struct, frozen=True, omit_defaults=True):
             i.to_model(self.provisionAgreements)
             for i in self.dataProviderSchemes
         )
+        structures.extend(dsds)
+        structures.extend(i.to_model(cls) for i in self.hierarchies)
         structures.extend(
-            i.to_model(
-                self.conceptSchemes, self.codelists, self.valueLists, ()
-            )
-            for i in self.dataStructures
-        )
-        structures.extend(i.to_model(self.codelists) for i in self.hierarchies)
-        structures.extend(
-            i.to_model(self.hierarchies, self.codelists)
+            i.to_model(self.hierarchies, cls)
             for i in self.hierarchyAssociations
         )
 
@@ -137,8 +140,7 @@ class JsonStructures(Struct, frozen=True, omit_defaults=True):
             i.to_model() for i in self.metadataProvisionAgreements
         )
         structures.extend(
-            i.to_model(self.conceptSchemes, self.codelists, self.valueLists)
-            for i in self.metadataStructures
+            i.to_model(concepts, enums) for i in self.metadataStructures
         )
         structures.extend(
             i.to_model() for i in self.namePersonalisationSchemes
@@ -165,7 +167,7 @@ class JsonStructures(Struct, frozen=True, omit_defaults=True):
         structures.extend(
             i.to_model() for i in self.userDefinedOperatorSchemes
         )
-        structures.extend(i.to_model() for i in self.valueLists)
+        structures.extend(valuelists)
         structures.extend(i.to_model() for i in self.vtlMappingSchemes)
         return structures
 

@@ -11,7 +11,7 @@ def test_dt_from_enum():
     r = JsonRepresentation(enumerationFormat=f)
     c = JsonConcept(id="TEST", name="Test", coreRepresentation=r)
 
-    concept = c.to_model([])
+    concept = c.to_model({})
 
     assert concept.dtype == DataType.SHORT
 
@@ -21,7 +21,7 @@ def test_dt_from_format():
     r = JsonRepresentation(format=f)
     c = JsonConcept(id="TEST", name="Test", coreRepresentation=r)
 
-    concept = c.to_model([])
+    concept = c.to_model({})
 
     assert concept.dtype == DataType.ALPHA
 
@@ -30,6 +30,6 @@ def test_dt_from_default():
     r = JsonRepresentation(minOccurs=0)
     c = JsonConcept(id="TEST", name="Test", coreRepresentation=r)
 
-    concept = c.to_model([])
+    concept = c.to_model({})
 
     assert concept.dtype == DataType.STRING
