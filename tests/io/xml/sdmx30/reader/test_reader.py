@@ -42,6 +42,7 @@ from pysdmx.model import (
     DataKeyValue,
     DataProvider,
     DataProviderScheme,
+    Facets,
     Hierarchy,
     ItemReference,
     KeySet,
@@ -1352,7 +1353,9 @@ def metadata_family_msg(samples_folder):
     ("facets", "error"),
     [
         ('maxLength="abc"', "max_length must be an integer, not str"),
+        ('maxLength="1_0"', "max_length must be an integer, not str"),
         ('minValue="abc"', "min_value must be a number, not str"),
+        ('minValue="NaN"', "min_value must be a number, not str"),
         ('isSequence="yes"', "is_sequence must be a boolean, not str"),
     ],
 )
@@ -1363,6 +1366,19 @@ def test_facets_that_cannot_be_read_30(samples_folder, facets, error):
 
     with pytest.raises(Invalid, match=error):
         read_sdmx(input_str, validate=False)
+
+
+@pytest.mark.xml
+def test_facets_with_whitespace_30(samples_folder):
+    data_path = samples_folder / "metadata_family.xml"
+    input_str, _ = process_string_to_read(data_path)
+    input_str = input_str.replace(
+        'maxLength="500"', 'maxLength=" 500 " isSequence=" true "'
+    )
+
+    msd = read_sdmx(input_str, validate=True).get_metadata_structures()[0]
+
+    assert msd["NOTE"].local_facets == Facets(max_length=500, is_sequence=True)
 
 
 @pytest.mark.xml
