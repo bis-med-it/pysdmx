@@ -197,7 +197,8 @@ together:
 
     import asyncio
 
-    from pysdmx.api.stat import AsyncStatUploader, SubmissionResult
+    from pysdmx.api.stat import AsyncStatUploader
+    from pysdmx.errors import PysdmxError
 
     async def upload(datasets, token):
         uploader = AsyncStatUploader(
@@ -206,34 +207,38 @@ together:
             dataspace="<data-space>",
             token=token,
         )
-        # One entry per dataset, in the order given: the acknowledgement
-        # of its submission, or the error raised when submitting it
-        acks = await asyncio.gather(
-            *(uploader.submit_data(ds) for ds in datasets),
-            return_exceptions=True,
+
+        async def submit(dataset):
+            ack = await uploader.submit_data(dataset)
+            # Only an acknowledgement with a request id can be polled
+            if ack.request_id is None:
+                return ack, None
+            try:
+                status = await uploader.submission_status(
+                    ack.request_id, wait=True
+                )
+            except PysdmxError as error:
+                # The import may go on: its request id is in ack
+                status = error
+            return ack, status
+
+        # One entry per dataset, in the order given: its acknowledgement
+        # and its status when the polling ended (or the error raised by
+        # the polling), or the error raised when submitting it
+        return await asyncio.gather(
+            *(submit(ds) for ds in datasets), return_exceptions=True
         )
-        # Only an acknowledgement with a request id can be polled
-        accepted = [
-            a
-            for a in acks
-            if isinstance(a, SubmissionResult) and a.request_id is not None
-        ]
-        finals = await asyncio.gather(
-            *(
-                uploader.submission_status(a.request_id, wait=True)
-                for a in accepted
-            ),
-            return_exceptions=True,
-        )
-        return acks, finals
 
     # get_token() is synchronous: obtain the token before the event loop
     token = auth.get_token()
-    acks, finals = asyncio.run(upload([dataset_a, dataset_b], token))
+    results = asyncio.run(upload([dataset_a, dataset_b], token))
 
-``return_exceptions=True`` keeps the outcome of every submission: without
-it, ``asyncio.gather`` raises the first error and the request ids of the
-other submissions, which .Stat still processes, are lost. ``get_token()``
+``return_exceptions=True`` keeps the outcome of every dataset: without
+it, ``asyncio.gather`` raises the first error and the results of the
+other submissions, which .Stat still processes, are lost. The polling
+ends after ``attempts`` polls (20 by default, 3 seconds apart) even if
+the import is still running: check ``execution_status`` before reading
+``outcome``, or pass a larger ``attempts``. ``get_token()``
 blocks until the token is issued (the device flow waits for the sign-in),
 so it is called before the event loop starts; in a loop that is already
 running, use ``await asyncio.to_thread(auth.get_token)``.

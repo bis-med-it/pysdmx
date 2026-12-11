@@ -100,9 +100,19 @@ once:
 
     async def upload(targets):
         clients = [AsyncRegistryMaintenanceClient(t, user, pwd) for t in targets]
-        await asyncio.gather(*(c.put_structures([cl]) for c in clients))
+        # One entry per FMR, in the order given: None, or the error raised
+        return await asyncio.gather(
+            *(c.put_structures([cl]) for c in clients),
+            return_exceptions=True,
+        )
 
-    asyncio.run(upload(["https://fmr1.example.org", "https://fmr2.example.org"]))
+    results = asyncio.run(
+        upload(["https://fmr1.example.org", "https://fmr2.example.org"])
+    )
+
+``return_exceptions=True`` keeps the outcome of every FMR: without it,
+``asyncio.gather`` raises the first error, and whether the other uploads
+were done is not known.
 
 A message already holds all the structures to upload, and their order
 matters when they reference each other: upload them to an FMR in a single

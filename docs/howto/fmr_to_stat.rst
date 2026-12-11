@@ -65,9 +65,7 @@ credentials:
     #     api_endpoint=FMR_ENDPOINT, user=FMR_USER, password=FMR_PASSWORD
     # )
 
-    client.put_structures(
-        structures=structures, action=StructureAction.Replace
-    )
+    client.put_structures(structures, action=StructureAction.Replace)
 
 Download from the FMR (references=all)
 --------------------------------------
