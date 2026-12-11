@@ -1,0 +1,64 @@
+{
+    "meta": {
+        "id": "IREF043670",
+        "test": false,
+        "schema": "https://json.sdmx.org/2.0.0/sdmx-json-structure-schema.json",
+        "prepared": "2026-12-10T12:06:04Z",
+        "contentLanguages": [
+            "en"
+        ],
+        "sender": {
+            "id": "5B0"
+        }
+    },
+    "data": {
+        "dataProviderSchemes": [
+            {
+                "links": [
+                    {
+                        "rel": "self",
+                        "href": "https://mmsu.bisinfo.org/ws/public/sdmxapi/rest/dataproviderscheme/BIS/DATA_PROVIDERS/1.0",
+                        "type": "dataproviderscheme",
+                        "uri": "https://json.sdmx.org/2.0.0/sdmx-json-structure-schema.json",
+                        "urn": "urn:sdmx:org.sdmx.infomodel.base.DataProviderScheme=BIS:DATA_PROVIDERS(1.0)"
+                    },
+                    {
+                        "rel": "metadata",
+                        "href": "https://mmsu.bisinfo.org/sdmx/v2/metadata/metadataset/BIS.TEST/TEST_1409_2/1.0",
+                        "urn": "urn:sdmx:org.sdmx.infomodel.metadatastructure.MetadataSet=BIS.TEST:TEST_1409_2(1.0)"
+                    }
+                ],
+                "id": "DATA_PROVIDERS",
+                "name": "DATA_PROVIDERS",
+                "names": {
+                    "en": "DATA_PROVIDERS"
+                },
+                "version": "1.0",
+                "agencyID": "BIS",
+                "isExternalReference": true,
+                "isPartial": false
+            }
+        ],
+        "provisionAgreements": [
+            {
+                "links": [
+                    {
+                        "rel": "self",
+                        "href": "https://mmsu.bisinfo.org/ws/public/sdmxapi/rest/provisionagreement/BIS/BIS_CBPOL_BIS_IN2/1.0",
+                        "type": "provisionagreement",
+                        "uri": "https://json.sdmx.org/2.0.0/sdmx-json-structure-schema.json",
+                        "urn": "urn:sdmx:org.sdmx.infomodel.registry.ProvisionAgreement=BIS:BIS_CBPOL_BIS_IN2(1.0)"
+                    }
+                ],
+                "id": "BIS_CBPOL_BIS_IN2",
+                "name": "Reserve Bank of India for Central Bank Policy Rates",
+                "names": {
+                    "en": "Reserve Bank of India for Central Bank Policy Rates"
+                },
+                "version": "1.0",
+                "agencyID": "BIS",
+                "isExternalReference": true
+            }
+        ]
+    }
+}

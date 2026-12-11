@@ -85,7 +85,7 @@ class JsonCustomType(NameableType, frozen=True, omit_defaults=True):
 class JsonCustomTypeScheme(ItemSchemeType, frozen=True, omit_defaults=True):
     """SDMX-JSON payload for custom type schemes."""
 
-    vtlVersion: str = ""
+    vtlVersion: Optional[str] = None
     customTypes: Sequence[JsonCustomType] = ()
 
     def to_model(self) -> CustomTypeScheme:
@@ -133,7 +133,7 @@ class JsonCustomTypeScheme(ItemSchemeType, frozen=True, omit_defaults=True):
                 [JsonAnnotation.from_model(a) for a in cts.annotations]
             ),
             isPartial=cts.is_partial,
-            vtlVersion=cts.vtl_version,  # type: ignore[arg-type]
+            vtlVersion=cts.vtl_version,
             customTypes=tuple(
                 [JsonCustomType.from_model(i) for i in cts.items]
             ),
@@ -186,7 +186,7 @@ class JsonNamePersonalisationScheme(
 ):
     """SDMX-JSON payload for name personalisation schemes."""
 
-    vtlVersion: str = ""
+    vtlVersion: Optional[str] = None
     namePersonalisations: Sequence[JsonNamePersonalisation] = ()
 
     def to_model(self) -> NamePersonalisationScheme:
@@ -236,7 +236,7 @@ class JsonNamePersonalisationScheme(
                 [JsonAnnotation.from_model(a) for a in nps.annotations]
             ),
             isPartial=nps.is_partial,
-            vtlVersion=nps.vtl_version,  # type: ignore[arg-type]
+            vtlVersion=nps.vtl_version,
             namePersonalisations=tuple(
                 [JsonNamePersonalisation.from_model(i) for i in nps.items]
             ),
@@ -283,7 +283,7 @@ class JsonUserDefinedOperatorScheme(
 ):
     """SDMX-JSON payload for user defined operator schemes."""
 
-    vtlVersion: str = ""
+    vtlVersion: Optional[str] = None
     userDefinedOperators: Sequence[JsonUserDefinedOperator] = ()
     vtlMappingScheme: Optional[str] = None
     rulesetSchemes: Sequence[str] = ()
@@ -373,7 +373,7 @@ class JsonUserDefinedOperatorScheme(
                 [JsonAnnotation.from_model(a) for a in udos.annotations]
             ),
             isPartial=udos.is_partial,
-            vtlVersion=udos.vtl_version,  # type: ignore[arg-type]
+            vtlVersion=udos.vtl_version,
             vtlMappingScheme=vtl_mapping_ref,
             rulesetSchemes=ruleset_refs,
             userDefinedOperators=tuple(
@@ -442,7 +442,7 @@ class JsonRuleset(Struct, frozen=True, omit_defaults=True):
 class JsonRulesetScheme(ItemSchemeType, frozen=True, omit_defaults=True):
     """SDMX-JSON payload for ruleset schemes."""
 
-    vtlVersion: str = ""
+    vtlVersion: Optional[str] = None
     rulesets: Sequence[JsonRuleset] = ()
     vtlMappingScheme: Optional[str] = None
 
@@ -511,7 +511,7 @@ class JsonRulesetScheme(ItemSchemeType, frozen=True, omit_defaults=True):
                 [JsonAnnotation.from_model(a) for a in rss.annotations]
             ),
             isPartial=rss.is_partial,
-            vtlVersion=rss.vtl_version,  # type: ignore[arg-type]
+            vtlVersion=rss.vtl_version,
             vtlMappingScheme=vtl_mapping_ref,
             rulesets=tuple([JsonRuleset.from_model(i) for i in rss.items]),
         )
