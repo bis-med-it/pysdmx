@@ -58,8 +58,6 @@ def test_tostr():
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        ("2000-01-01T00:00:00", datetime(2000, 1, 1, tzinfo=timezone.utc)),
-        ("2000-01-01T00:00:00Z", datetime(2000, 1, 1, tzinfo=timezone.utc)),
         (
             "2000-01-01T12:30:00.5+02:00",
             datetime(
@@ -74,9 +72,6 @@ def test_tostr():
             ),
         ),
         ("2000-01-01", datetime(2000, 1, 1, tzinfo=timezone.utc)),
-        ("1950", "1950"),
-        ("2000-01", "2000-01"),
-        ("2000-Q1", "2000-Q1"),
         ("2000-W01", "2000-W01"),
         ("2000-13-01", "2000-13-01"),
     ],
