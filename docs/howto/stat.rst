@@ -197,26 +197,46 @@ together:
 
     import asyncio
 
-    from pysdmx.api.stat import AsyncStatUploader
+    from pysdmx.api.stat import AsyncStatUploader, SubmissionResult
 
-    async def upload(datasets):
+    async def upload(datasets, token):
         uploader = AsyncStatUploader(
             nsi_endpoint="https://my.stat/nsi",
             transfer_endpoint="https://my.stat/transfer/3",
             dataspace="<data-space>",
-            token=auth.get_token(),
+            token=token,
         )
-        results = await asyncio.gather(
-            *(uploader.submit_data(ds) for ds in datasets)
+        # One entry per dataset, in the order given: the acknowledgement
+        # of its submission, or the error raised when submitting it
+        acks = await asyncio.gather(
+            *(uploader.submit_data(ds) for ds in datasets),
+            return_exceptions=True,
         )
-        return await asyncio.gather(
+        # Only an acknowledgement with a request id can be polled
+        accepted = [
+            a
+            for a in acks
+            if isinstance(a, SubmissionResult) and a.request_id is not None
+        ]
+        finals = await asyncio.gather(
             *(
-                uploader.submission_status(r.request_id, wait=True)
-                for r in results
-            )
+                uploader.submission_status(a.request_id, wait=True)
+                for a in accepted
+            ),
+            return_exceptions=True,
         )
+        return acks, finals
 
-    finals = asyncio.run(upload([dataset_a, dataset_b]))
+    # get_token() is synchronous: obtain the token before the event loop
+    token = auth.get_token()
+    acks, finals = asyncio.run(upload([dataset_a, dataset_b], token))
+
+``return_exceptions=True`` keeps the outcome of every submission: without
+it, ``asyncio.gather`` raises the first error and the request ids of the
+other submissions, which .Stat still processes, are lost. ``get_token()``
+blocks until the token is issued (the device flow waits for the sign-in),
+so it is called before the event loop starts; in a loop that is already
+running, use ``await asyncio.to_thread(auth.get_token)``.
 
 .. note::
     :mod:`pysdmx.api.stat.authentication` offers one class per OAuth2
