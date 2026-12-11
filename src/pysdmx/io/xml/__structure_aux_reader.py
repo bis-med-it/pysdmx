@@ -1,6 +1,7 @@
 """Parsers for reading metadata."""
 
 from collections import defaultdict
+from contextlib import suppress
 from datetime import datetime
 from typing import (
     Any,
@@ -429,10 +430,43 @@ FACETS_MAPPING = {
     "startTime": "start_time",
     "endTime": "end_time",
     "isSequence": "is_sequence",
+    "isMultiLingual": "is_multilingual",
 }
 
-# Facets holding SDMX datetimes, read as timezone-aware datetimes.
-TIME_FACETS = ("start_time", "end_time")
+# Facets that are not strings: integers, numbers and booleans.
+INT_FACETS = ("min_length", "max_length", "decimals")
+NUMBER_FACETS = (
+    "min_value",
+    "max_value",
+    "start_value",
+    "end_value",
+    "interval",
+)
+BOOL_FACETS = ("is_sequence", "is_multilingual")
+XS_BOOLEAN = {"true": True, "1": True, "false": False, "0": False}
+
+
+def _parse_facet(facet: str, value: str) -> Any:
+    """Converts a facet read from SDMX-ML into its type in the model.
+
+    Args:
+        facet: The name of the facet in the model.
+        value: The facet, as written in the SDMX-ML message.
+
+    Returns:
+        A boolean, an integer or a number (an integer, if possible, or a
+        float), depending on the facet. Any other facet is a string, and
+        so is a value that cannot be converted, which Facets rejects.
+    """
+    if facet in BOOL_FACETS:
+        return XS_BOOLEAN.get(value, value)
+    with suppress(ValueError):
+        if facet in INT_FACETS or facet in NUMBER_FACETS:
+            return int(value)
+    with suppress(ValueError):
+        if facet in NUMBER_FACETS:
+            return float(value)
+    return value
 
 
 def _parse_datetime(value: str) -> datetime:
@@ -450,26 +484,6 @@ def _parse_datetime(value: str) -> datetime:
     return ensure_tz_aware(
         datetime.fromisoformat(value.replace("Z", "+00:00"))
     )
-
-
-def _parse_time_facet(value: str) -> Union[datetime, str]:
-    """Parses a time facet into a timezone-aware datetime.
-
-    SDMX-ML time facets accept any standard time period, so values that
-    cannot be parsed as ISO 8601 datetimes (e.g. reporting periods such
-    as ``2000-Q1``) are kept as strings. Datetimes without timezone
-    information are assumed to be expressed in UTC.
-
-    Args:
-        value: The facet value to be parsed.
-
-    Returns:
-        A timezone-aware datetime, or the original string.
-    """
-    try:
-        return _parse_datetime(value)
-    except ValueError:
-        return value
 
 
 def _extract_text(element: Any) -> str:
@@ -644,15 +658,10 @@ class StructureParser(Struct):
 
             if key in FACETS_MAPPING:
                 facet_kwargs = {
-                    FACETS_MAPPING[k]: v
+                    FACETS_MAPPING[k]: _parse_facet(FACETS_MAPPING[k], v)
                     for k, v in json_fac.items()
                     if k in FACETS_MAPPING
                 }
-                for time_facet in TIME_FACETS:
-                    if time_facet in facet_kwargs:
-                        facet_kwargs[time_facet] = _parse_time_facet(
-                            facet_kwargs[time_facet]
-                        )
                 json_obj[FACETS.lower()] = Facets(**facet_kwargs)
 
     @staticmethod

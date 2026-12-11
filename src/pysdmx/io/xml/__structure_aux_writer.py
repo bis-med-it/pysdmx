@@ -134,6 +134,7 @@ from pysdmx.io.xml.__write_aux import (
     MSG_CONTENT_PKG_30,
     MSG_CONTENT_PKG_31,
     __escape_xml,
+    __escape_xml_attribute,
     __escape_xml_vtl,
     __to_lower_camel_case,
     add_indent,
@@ -955,6 +956,10 @@ def __write_occurs(array_def: ArrayBoundaries) -> str:
     return f' {MIN_OCCURS}="{array_def.min_size}" {MAX_OCCURS}="{max_occurs}"'
 
 
+# Facets whose attribute is not their name in lower camel case.
+FACET_ATTRIBUTES = {"is_multilingual": "isMultiLingual"}
+
+
 def __write_text_format(
     dtype: Optional[DataType],
     facets: Optional[Facets],
@@ -967,15 +972,18 @@ def __write_text_format(
         # Writing only facets not using default values
         active_facets = facets.__rich_repr__()
         for facet, value, *_ in active_facets:  # type: ignore[misc]
-            facet = __to_lower_camel_case(facet)
+            attribute = FACET_ATTRIBUTES.get(
+                facet, __to_lower_camel_case(facet)
+            )
             if isinstance(value, datetime):
                 value = format_datetime(value)
-            outfile += f' {facet}="{value}"'
+            elif isinstance(value, bool):
+                value = str(value).lower()
+            outfile += f' {attribute}="{__escape_xml_attribute(str(value))}"'
     if dtype is not None:
-        outfile += f" {TEXT_TYPE}={dtype.value!r}"
+        outfile += f' {TEXT_TYPE}="{dtype.value}"'
     outfile += "/>"
 
-    outfile = outfile.replace("'", '"')
     return outfile
 
 
