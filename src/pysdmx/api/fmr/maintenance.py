@@ -1,8 +1,10 @@
 """Upload metadata to an FMR instance."""
 
+import sys
 import warnings
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+from inspect import CO_ASYNC_GENERATOR, CO_COROUTINE, CO_ITERABLE_COROUTINE
 from typing import (
     Dict,
     Iterable,
@@ -76,6 +78,8 @@ _DELETION_ORDER = (
     "organisationunitscheme",
 )
 _DELETION_RANK = {t: i for i, t in enumerate(_DELETION_ORDER)}
+# The code flags of the frames that can await a coroutine
+_AWAITING = CO_COROUTINE | CO_ASYNC_GENERATOR | CO_ITERABLE_COROUTINE
 
 
 def _deletion_rank(ref: Reference) -> int:
@@ -528,9 +532,13 @@ class _RegistryMaintenanceBase(_RegistryTransactionsBase):
     ) -> Tuple[str, Dict[str, str], str]:
         """Return the URL, the headers and the body uploading structures.
 
+        Raises:
+            Invalid: If there is no structure to upload.
+
         Warns:
             UserWarning: If ``artefacts`` contains availability constraints,
-                which are skipped. It points at the caller of the client.
+                which are skipped. It points at the caller of
+                ``put_structures`` (see :meth:`_warning_level`).
         """
         candidates: Sequence[
             Union[MaintainableArtefact, AvailabilityConstraint]
@@ -544,7 +552,12 @@ class _RegistryMaintenanceBase(_RegistryTransactionsBase):
                 "and, therefore, they are not meant to be stored in the FMR: "
                 f"{len(artefacts) - len(structures)} skipped.",
                 UserWarning,
-                stacklevel=3,
+                stacklevel=self._warning_level(),
+            )
+        if not structures:
+            raise Invalid(
+                "No structures to upload",
+                "There is no maintainable artefact to upload to the FMR.",
             )
         body = cast(
             str,
@@ -562,6 +575,25 @@ class _RegistryMaintenanceBase(_RegistryTransactionsBase):
             "Action": action.value,
         }
         return f"{self._api_endpoint}/ws/secure/sdmxapi/rest", headers, body
+
+    @staticmethod
+    def _warning_level() -> int:
+        """Return the stack level of a warning raised for ``put_structures``.
+
+        It is the level of the caller of ``put_structures``. A coroutine
+        that runs as a task (e.g. in ``asyncio.gather``) has no caller in
+        the stack, only the event loop: the warning then points at
+        ``put_structures`` itself.
+        """
+        method = sys._getframe(2)
+        caller = method.f_back
+        awaited = (
+            caller is not None
+            and bool(caller.f_code.co_flags & _AWAITING)
+            and not caller.f_globals.get("__name__", "").startswith("asyncio.")
+        )
+        is_task = bool(method.f_code.co_flags & CO_COROUTINE) and not awaited
+        return 2 if is_task else 3
 
     def _reports_request(
         self,
@@ -665,8 +697,9 @@ class RegistryMaintenanceClient(
                 sent as ``application/json``.
 
         Raises:
-            Invalid: If the structures cannot be written in
-                ``structure_format``, or the FMR rejects them.
+            Invalid: If there is no structure to upload, the structures
+                cannot be written in ``structure_format``, or the FMR
+                rejects them.
 
         Warns:
             UserWarning: If ``artefacts`` contains availability constraints.
@@ -808,8 +841,9 @@ class AsyncRegistryMaintenanceClient(
                 sent as ``application/json``.
 
         Raises:
-            Invalid: If the structures cannot be written in
-                ``structure_format``, or the FMR rejects them.
+            Invalid: If there is no structure to upload, the structures
+                cannot be written in ``structure_format``, or the FMR
+                rejects them.
 
         Warns:
             UserWarning: If ``artefacts`` contains availability constraints.

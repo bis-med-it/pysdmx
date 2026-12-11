@@ -1,3 +1,4 @@
+import asyncio
 import base64
 
 import httpx
@@ -5,6 +6,7 @@ import msgspec
 import pytest
 
 from pysdmx import errors
+from pysdmx.api.fmr import maintenance
 from pysdmx.api.fmr.maintenance import (
     AsyncRegistryMaintenanceClient,
     AsyncRegistryTransactionsClient,
@@ -434,7 +436,7 @@ def test_structure_maintenance_only_availability_constraints(
 
     with (
         pytest.warns(UserWarning, match="not meant to be stored in the FMR"),
-        pytest.raises(errors.Invalid),
+        pytest.raises(errors.Invalid, match="no maintainable artefact"),
     ):
         client.put_structures([availability_constraint])
 
@@ -521,6 +523,31 @@ def test_delete_structure_invalid_reference(urn, end_point_in, user, pwd):
 
     with pytest.raises(errors.Invalid, match="Expected the URN"):
         client.delete_structure(urn)
+
+
+@pytest.mark.asyncio
+async def test_async_put_structures_warns_as_a_task(
+    respx_mock,
+    structure,
+    availability_constraint,
+    end_point_in,
+    end_point_out_structure,
+    access_token,
+):
+    respx_mock.post(end_point_out_structure).mock(
+        return_value=httpx.Response(200)
+    )
+    client = AsyncRegistryMaintenanceClient(
+        end_point_in, access_token=access_token
+    )
+
+    with pytest.warns(UserWarning, match="not meant to be stored") as record:
+        await asyncio.gather(
+            client.put_structures([structure, availability_constraint])
+        )
+
+    # A task has no caller in the stack: the warning points at the client
+    assert record[0].filename == maintenance.__file__
 
 
 @pytest.mark.asyncio
