@@ -1379,7 +1379,7 @@ def test_metadata_structure_30(metadata_family_msg):
     assert note is not None
     assert note.local_dtype is not None
     assert note.local_facets is not None
-    assert note.local_facets.max_length == "500"
+    assert note.local_facets.max_length == 500
     assert note.array_def is not None
     assert note.array_def.min_size == 0
     assert note.array_def.max_size is None

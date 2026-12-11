@@ -135,9 +135,10 @@ def test_concept_time_facets_datetimes():
 
 
 @pytest.mark.parametrize(
-    "facets", [Facets(time_interval="P1M"), Facets(interval=5)]
+    "facets",
+    [Facets(time_interval="P1M"), Facets(interval=0), Facets(min_value=0)],
 )
-def test_concept_interval_facets(facets):
+def test_concept_facets_are_read_back(facets):
     concept = Concept("C", name="C", dtype=DataType.STRING, facets=facets)
 
     sjson = JsonConcept.from_model(concept)

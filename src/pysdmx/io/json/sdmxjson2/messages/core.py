@@ -192,7 +192,7 @@ class JsonTextFormat(msgspec.Struct, frozen=True, omit_defaults=True):
     startTime: Optional[str] = None
     endTime: Optional[str] = None
     isSequence: bool = False
-    isMultilingual: bool = False
+    isMultiLingual: bool = False
     sentinelValues: Optional[Sequence[str]] = None
     timeInterval: Optional[str] = None
     interval: Optional[Union[int, float]] = None
@@ -242,7 +242,7 @@ def get_facets(input: JsonTextFormat) -> Facets:
         pattern=input.pattern,
         start_time=input.startTime,
         end_time=input.endTime,
-        is_multilingual=input.isMultilingual,
+        is_multilingual=input.isMultiLingual,
         time_interval=input.timeInterval,
         interval=input.interval,
     )
@@ -261,20 +261,26 @@ class JsonRepresentation(msgspec.Struct, frozen=True, omit_defaults=True):
         """Return a Facets domain object."""
         fmt = self.enumerationFormat if self.enumeration else self.format
         if fmt and (
-            fmt.minLength
-            or fmt.maxLength
-            or fmt.isSequence
-            or fmt.minValue
-            or fmt.maxValue
-            or fmt.startValue
-            or fmt.endValue
-            or fmt.decimals
-            or fmt.pattern
-            or fmt.startTime
-            or fmt.endTime
-            or fmt.isMultilingual
-            or fmt.timeInterval
-            or fmt.interval
+            fmt.isSequence
+            or fmt.isMultiLingual
+            # Zero is a value too (e.g. ``decimals`` or ``interval``).
+            or any(
+                facet is not None
+                for facet in (
+                    fmt.minLength,
+                    fmt.maxLength,
+                    fmt.minValue,
+                    fmt.maxValue,
+                    fmt.startValue,
+                    fmt.endValue,
+                    fmt.decimals,
+                    fmt.pattern,
+                    fmt.startTime,
+                    fmt.endTime,
+                    fmt.timeInterval,
+                    fmt.interval,
+                )
+            )
         ):
             return get_facets(fmt)
         else:

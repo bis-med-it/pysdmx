@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import msgspec
 import pytest
 
+from pysdmx.errors import Invalid
 from pysdmx.model import Facets
 
 
@@ -98,3 +99,9 @@ def test_time_facets_serialization(fmt):
 
     for f in (f1, f2):
         assert fmt.decode(fmt.encode(f), type=Facets) == f
+
+
+@pytest.mark.parametrize("facet", ["start_time", "end_time"])
+def test_time_facets_must_be_datetimes_or_strings(facet):
+    with pytest.raises(Invalid, match=f"{facet} must be a datetime or a"):
+        Facets(**{facet: 123})

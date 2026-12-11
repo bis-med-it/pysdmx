@@ -429,7 +429,42 @@ FACETS_MAPPING = {
     "startTime": "start_time",
     "endTime": "end_time",
     "isSequence": "is_sequence",
+    "isMultiLingual": "is_multilingual",
 }
+
+# Facets that are not strings: integers, numbers and booleans.
+INT_FACETS = ("min_length", "max_length", "decimals")
+NUMBER_FACETS = (
+    "min_value",
+    "max_value",
+    "start_value",
+    "end_value",
+    "interval",
+)
+BOOL_FACETS = ("is_sequence", "is_multilingual")
+
+
+def _parse_facet(facet: str, value: str) -> Any:
+    """Converts a facet read from SDMX-ML into its type in the model.
+
+    Args:
+        facet: The name of the facet in the model.
+        value: The facet, as written in the SDMX-ML message.
+
+    Returns:
+        A boolean, an integer or a number (an integer, if possible, or a
+        float), depending on the facet. Any other facet is a string.
+    """
+    if facet in BOOL_FACETS:
+        return value in ("true", "1")
+    if facet in INT_FACETS:
+        return int(value)
+    if facet in NUMBER_FACETS:
+        try:
+            return int(value)
+        except ValueError:
+            return float(value)
+    return value
 
 
 def _parse_datetime(value: str) -> datetime:
@@ -621,7 +656,7 @@ class StructureParser(Struct):
 
             if key in FACETS_MAPPING:
                 facet_kwargs = {
-                    FACETS_MAPPING[k]: v
+                    FACETS_MAPPING[k]: _parse_facet(FACETS_MAPPING[k], v)
                     for k, v in json_fac.items()
                     if k in FACETS_MAPPING
                 }

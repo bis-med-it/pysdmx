@@ -343,11 +343,21 @@ class Facets(Struct, frozen=True, omit_defaults=True, repr_omit_defaults=True):
     """Whether the text can be in multiple languages."""
 
     def __post_init__(self) -> None:
-        """Holds the time facets that are dates or date-times as datetimes."""
+        """Checks the time facets and holds dates and date-times as datetimes.
+
+        Raises:
+            Invalid: If a time facet is neither a datetime nor a string.
+        """
         for facet in ("start_time", "end_time"):
             value = getattr(self, facet)
             if isinstance(value, str):
                 force_setattr(self, facet, _to_time_facet(value))
+            elif value is not None and not isinstance(value, datetime):
+                raise Invalid(
+                    "Invalid time facet",
+                    f"{facet} must be a datetime or a string, "
+                    f"not {type(value).__name__}.",
+                )
 
     def __str__(self) -> str:
         """Custom string representation without the class name."""
