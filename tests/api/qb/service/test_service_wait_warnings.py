@@ -1,4 +1,5 @@
 import asyncio
+import threading
 import time
 import warnings
 
@@ -17,7 +18,7 @@ from pysdmx.api.qb import (
 URL = "https://sdmx.example.org/data"
 ENDPOINT = "https://sdmx.example.org"
 QUERY = DataQuery(DataContext.DATAFLOW, "ESTAT", "UNE_RT_A", "1.0", "A.T")
-QUERY_URL = "https://sdmx.example.org/data/dataflow/ESTAT/UNE_RT_A/1.0/A.T/"
+QUERY_URL = "https://sdmx.example.org/data/dataflow/ESTAT/UNE_RT_A/1.0/A.T"
 WAITING = (
     f"Still waiting for {QUERY_URL} to start sending the message after "
     r"\d+ seconds \(timeout: 30 seconds\)"
@@ -56,6 +57,21 @@ def test_does_not_warn_if_the_message_arrives_in_time(respx_mock, service):
     respx_mock.get(URL).mock(
         return_value=httpx.Response(200, content=b"<message/>")
     )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert "".join(service.stream_message(URL)) == "<message/>"
+
+
+def test_does_not_warn_if_threads_cannot_be_started(
+    respx_mock, service, monkeypatch
+):
+    def no_threads(thread):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(lenient, "_WARN_AFTER", 0.05)
+    monkeypatch.setattr(threading.Thread, "start", no_threads)
+    respx_mock.get(URL).mock(side_effect=slow_answer)
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")

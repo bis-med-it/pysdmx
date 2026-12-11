@@ -1,6 +1,6 @@
 import io
 import sys
-from typing import Iterable, Optional
+from typing import Dict, Iterable, List, Optional
 
 import pandas as pd
 import pyarrow as pa
@@ -80,49 +80,79 @@ def read_csv_chunks(chunks: Iterable[str]) -> pd.DataFrame:
     )
 
 
-def __generate_dataset_from_sdmx_csv(  # noqa: C901
+def __read_action(value: str, references_21: bool) -> ActionType:
+    """Returns the action given by a value of the ACTION column.
+
+    Args:
+        value: The value of the ACTION column.
+        references_21: Whether the message is SDMX-CSV 2.1.
+
+    Returns:
+        The action.
+
+    Raises:
+        Invalid: If the value is not an action of this SDMX-CSV version.
+    """
+    if value == "M":
+        if not references_21:
+            raise Invalid(
+                "Invalid value on ACTION column",
+                "Value 'M' is only allowed for SDMX-CSV 2.1 files.",
+            )
+        return ActionType.Append
+    if value in ACTION_SDMX_CSV_MAPPER_READING:
+        return ACTION_SDMX_CSV_MAPPER_READING[value]
+    raise Invalid(
+        "Invalid value on ACTION column",
+        "Invalid SDMX-CSV file. "
+        "Check the docs for the proper values on ACTION column.",
+    )
+
+
+def __generate_datasets_from_sdmx_csv(
     data: pd.DataFrame,
     references_21: bool = False,
+) -> List[PandasDataset]:
+    """Generates the SDMX-CSV 2.x data sets of a structure.
+
+    The ACTION column gives the action of each row, so a structure has
+    one data set per action, in the order in which each action first
+    appears. Without ACTION column, the action is Information.
+
+    Args:
+        data: The rows of the structure.
+        references_21: Whether the message is SDMX-CSV 2.1.
+
+    Returns:
+        The data sets of the structure.
+
+    Raises:
+        Invalid: If a value of the ACTION column is not valid.
+    """
+    if "ACTION" not in data.columns:
+        return [__generate_dataset_from_sdmx_csv(data)]
+    values: Dict[ActionType, List[str]] = {}
+    for value in data["ACTION"].unique():
+        values.setdefault(__read_action(value, references_21), []).append(
+            value
+        )
+    return [
+        __generate_dataset_from_sdmx_csv(
+            data[data["ACTION"].isin(action_values)].drop(columns="ACTION"),
+            action,
+        )
+        for action, action_values in values.items()
+    ]
+
+
+def __generate_dataset_from_sdmx_csv(
+    data: pd.DataFrame,
+    action: ActionType = ActionType.Information,
 ) -> PandasDataset:
     urn = ""
     df_csv = pd.DataFrame()
-    action = None
 
     if {"STRUCTURE", "STRUCTURE_ID"}.issubset(data.columns):
-        action = ActionType.Information
-        if "ACTION" in data.columns:
-            unique_values = list(data["ACTION"].unique())
-            if len(unique_values) > 1 and "D" in unique_values:
-                unique_values.remove("D")
-                data = data[data["ACTION"] != "D"]
-            if len(unique_values) == 1:  # If there is only one value, use it
-                action_value = unique_values[0]
-                if action_value == "M":
-                    if not references_21:
-                        raise Invalid(
-                            "Invalid value on ACTION column",
-                            "Value 'M' is only allowed for"
-                            " SDMX-CSV 2.1 files.",
-                        )
-                    action = ActionType.Append
-                elif action_value in ACTION_SDMX_CSV_MAPPER_READING:
-                    action = ACTION_SDMX_CSV_MAPPER_READING[action_value]
-                else:
-                    raise Invalid(
-                        "Invalid value on ACTION column",
-                        "Invalid SDMX-CSV file. "
-                        "Check the docs for the proper values "
-                        "on ACTION column.",
-                    )
-
-                del data["ACTION"]  # Remove ACTION column from DataFrame
-            else:
-                raise Invalid(
-                    "Invalid value on ACTION column",
-                    "Invalid SDMX-CSV file. "
-                    "Cannot have more than one value on ACTION column, "
-                    "or 2 if D is present",
-                )
         data = data.drop(columns=["SERIES_KEY", "OBS_KEY"], errors="ignore")
 
         # For SDMX-CSV version 2, use 'STRUCTURE_ID'
@@ -160,8 +190,4 @@ def __generate_dataset_from_sdmx_csv(  # noqa: C901
         df_csv = data.drop(["DATAFLOW"], axis=1)
 
         urn = f"Dataflow={structure_id}"
-    return PandasDataset(
-        structure=urn,
-        data=df_csv,
-        action=action if action is not None else ActionType.Information,
-    )
+    return PandasDataset(structure=urn, data=df_csv, action=action)

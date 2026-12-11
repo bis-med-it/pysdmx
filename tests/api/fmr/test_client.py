@@ -40,7 +40,7 @@ def gzip_agencies(respx_mock, endpoint):
     # Content-Encoding header, as some services (e.g. Eurostat) do
     with open("tests/api/fmr/samples/orgs/agencies.json", "rb") as f:
         body = gzip.compress(f.read())
-    return respx_mock.get(f"{endpoint}/structure/agencyscheme/BIS/").mock(
+    return respx_mock.get(f"{endpoint}/structure/agencyscheme/BIS").mock(
         return_value=httpx.Response(200, content=body)
     )
 
