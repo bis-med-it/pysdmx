@@ -1294,8 +1294,14 @@ class StatUploader(_StatUploaderBase):
     :meth:`submit_structure` corresponds to ``put_structures``.
     """
 
-    def _send(self, request: _Request) -> httpx.Response:
-        """Send an authenticated request; return the response.
+    def _client(self) -> httpx.Client:
+        """Return the client that sends the requests of a method call."""
+        return httpx.Client(verify=self._ssl, follow_redirects=True)
+
+    def _request(
+        self, client: httpx.Client, request: _Request
+    ) -> httpx.Response:
+        """Send an authenticated request with an open client.
 
         Raises:
             errors.Unauthorized: If no token was configured, or the
@@ -1306,22 +1312,24 @@ class StatUploader(_StatUploaderBase):
         """
         auth = self._auth()
         try:
-            with httpx.Client(
-                verify=self._ssl, follow_redirects=True
-            ) as client:
-                response = client.request(
-                    request.method,
-                    request.url,
-                    content=request.content,
-                    data=request.data,
-                    files=request.files,
-                    headers=request.headers,
-                    auth=auth,
-                    timeout=self._timeout,
-                )
-                return self._checked(response, request.url)
+            response = client.request(
+                request.method,
+                request.url,
+                content=request.content,
+                data=request.data,
+                files=request.files,
+                headers=request.headers,
+                auth=auth,
+                timeout=self._timeout,
+            )
+            return self._checked(response, request.url)
         except (httpx.RequestError, httpx.HTTPStatusError) as e:
             map_httpx_errors(e)
+
+    def _send(self, request: _Request) -> httpx.Response:
+        """Send an authenticated request with a client of its own."""
+        with self._client() as client:
+            return self._request(client, request)
 
     def submit_structure(
         self,
@@ -1546,10 +1554,15 @@ class StatUploader(_StatUploaderBase):
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
-        return [
-            _structure_result(self._send(request).text, empty_ok=True)
-            for request in self._deletion_requests(artefacts)
-        ]
+        requests = self._deletion_requests(artefacts)
+        # One client for the batch: the deletions share a connection
+        with self._client() as client:
+            return [
+                _structure_result(
+                    self._request(client, request).text, empty_ok=True
+                )
+                for request in requests
+            ]
 
     def cleanup_dsd(
         self,
@@ -1621,8 +1634,16 @@ class StatUploader(_StatUploaderBase):
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
-        self._accepted(self.submit_structure(structures, structure_format))
-        return self.submit_data(dataset, dataspace=dataspace)
+        # One client for both steps: they share a connection when the
+        # NSI and Transfer services are on the same host
+        with self._client() as client:
+            request = self._structure_request(structures, structure_format)
+            response = self._request(client, request)
+            self._accepted(_structure_result(response.text))
+            request = self._import_request(
+                dataset, dataspace, Format.DATA_SDMX_CSV_2_0_0
+            )
+            return _submission_from_import(self._request(client, request).text)
 
     def submission_status(
         self,
@@ -1662,11 +1683,15 @@ class StatUploader(_StatUploaderBase):
         """
         request = self._status_request(request_id, dataspace)
         result = SubmissionResult(success=False)
-        for _ in range(attempts if wait else 1):
-            result = _submission_from_status(self._send(request).text)
-            if not wait or result.execution_status in _TERMINAL:
-                return result
-            time.sleep(interval)
+        # One client for the polls: they share a connection
+        with self._client() as client:
+            for _ in range(attempts if wait else 1):
+                result = _submission_from_status(
+                    self._request(client, request).text
+                )
+                if not wait or result.execution_status in _TERMINAL:
+                    return result
+                time.sleep(interval)
         return result
 
 
@@ -1682,8 +1707,14 @@ class AsyncStatUploader(_StatUploaderBase):
     (:func:`pysdmx.io.write_sdmx`) still runs on the event loop.
     """
 
-    async def _send(self, request: _Request) -> httpx.Response:
-        """Send an authenticated request; return the response.
+    def _client(self) -> httpx.AsyncClient:
+        """Return the client that sends the requests of a method call."""
+        return httpx.AsyncClient(verify=self._ssl, follow_redirects=True)
+
+    async def _request(
+        self, client: httpx.AsyncClient, request: _Request
+    ) -> httpx.Response:
+        """Send an authenticated request with an open client.
 
         Raises:
             errors.Unauthorized: If no token was configured, or the
@@ -1694,22 +1725,24 @@ class AsyncStatUploader(_StatUploaderBase):
         """
         auth = self._auth()
         try:
-            async with httpx.AsyncClient(
-                verify=self._ssl, follow_redirects=True
-            ) as client:
-                response = await client.request(
-                    request.method,
-                    request.url,
-                    content=request.content,
-                    data=request.data,
-                    files=request.files,
-                    headers=request.headers,
-                    auth=auth,
-                    timeout=self._timeout,
-                )
-                return self._checked(response, request.url)
+            response = await client.request(
+                request.method,
+                request.url,
+                content=request.content,
+                data=request.data,
+                files=request.files,
+                headers=request.headers,
+                auth=auth,
+                timeout=self._timeout,
+            )
+            return self._checked(response, request.url)
         except (httpx.RequestError, httpx.HTTPStatusError) as e:
             map_httpx_errors(e)
+
+    async def _send(self, request: _Request) -> httpx.Response:
+        """Send an authenticated request with a client of its own."""
+        async with self._client() as client:
+            return await self._request(client, request)
 
     async def submit_structure(
         self,
@@ -1773,10 +1806,16 @@ class AsyncStatUploader(_StatUploaderBase):
         The artefacts are deleted one after the other, dependents first.
         See :meth:`StatUploader.delete_structure`.
         """
-        return [
-            _structure_result((await self._send(request)).text, empty_ok=True)
-            for request in self._deletion_requests(artefacts)
-        ]
+        requests = self._deletion_requests(artefacts)
+        # One client for the batch: the deletions share a connection
+        async with self._client() as client:
+            return [
+                _structure_result(
+                    (await self._request(client, request)).text,
+                    empty_ok=True,
+                )
+                for request in requests
+            ]
 
     async def cleanup_dsd(
         self,
@@ -1802,9 +1841,17 @@ class AsyncStatUploader(_StatUploaderBase):
 
         See :meth:`StatUploader.submit`.
         """
-        result = await self.submit_structure(structures, structure_format)
-        self._accepted(result)
-        return await self.submit_data(dataset, dataspace=dataspace)
+        # One client for both steps: they share a connection when the
+        # NSI and Transfer services are on the same host
+        async with self._client() as client:
+            request = self._structure_request(structures, structure_format)
+            response = await self._request(client, request)
+            self._accepted(_structure_result(response.text))
+            request = self._import_request(
+                dataset, dataspace, Format.DATA_SDMX_CSV_2_0_0
+            )
+            response = await self._request(client, request)
+            return _submission_from_import(response.text)
 
     async def submission_status(
         self,
@@ -1822,11 +1869,15 @@ class AsyncStatUploader(_StatUploaderBase):
         """
         request = self._status_request(request_id, dataspace)
         result = SubmissionResult(success=False)
-        for _ in range(attempts if wait else 1):
-            result = _submission_from_status((await self._send(request)).text)
-            if not wait or result.execution_status in _TERMINAL:
-                return result
-            await asyncio.sleep(interval)
+        # One client for the polls: they share a connection
+        async with self._client() as client:
+            for _ in range(attempts if wait else 1):
+                result = _submission_from_status(
+                    (await self._request(client, request)).text
+                )
+                if not wait or result.execution_status in _TERMINAL:
+                    return result
+                await asyncio.sleep(interval)
         return result
 
 

@@ -45,6 +45,12 @@ TRANSFER = "https://transfer.test"
 STRUCT_URL = f"{NSI}/rest/structure"
 IMPORT_URL = f"{TRANSFER}/import/sdmxFile"
 STATUS_URL = f"{TRANSFER}/status/request"
+# A response header that opens a session, to see which requests share a client
+SESSION = {"Set-Cookie": "SESSION=1; Path=/"}
+
+
+def _cookies(calls):
+    return [call.request.headers.get("Cookie") for call in calls]
 
 
 @pytest.fixture
@@ -409,7 +415,11 @@ def test_submission_status_returns_result(respx_mock, uploader):
 def test_submission_status_wait_polls_until_terminal(respx_mock, uploader):
     respx_mock.post(STATUS_URL).mock(
         side_effect=[
-            httpx.Response(200, json={"executionStatus": "InProgress"}),
+            httpx.Response(
+                200,
+                json={"executionStatus": "InProgress"},
+                headers=SESSION,
+            ),
             httpx.Response(
                 200,
                 json={"executionStatus": "Completed", "outcome": "Success"},
@@ -421,6 +431,8 @@ def test_submission_status_wait_polls_until_terminal(respx_mock, uploader):
 
     assert result.execution_status == "Completed"
     assert result.success is True
+    # The polls share a client, so the session cookie is sent back
+    assert _cookies(respx_mock.calls) == [None, "SESSION=1"]
 
 
 def test_submission_status_wait_exhausts_attempts(respx_mock, uploader):
@@ -518,7 +530,9 @@ def test_delete_structure_sequence_dependents_first(respx_mock, uploader):
         )
     ]
     for url in urls:
-        respx_mock.delete(url).mock(return_value=httpx.Response(200, text="x"))
+        respx_mock.delete(url).mock(
+            return_value=httpx.Response(200, text="x", headers=SESSION)
+        )
 
     dsd = DataStructureDefinition(
         id="DSD_X",
@@ -543,6 +557,8 @@ def test_delete_structure_sequence_dependents_first(respx_mock, uploader):
 
     assert [r.success for r in out] == [True] * 7
     assert [str(c.request.url) for c in respx_mock.calls] == urls
+    # The deletions share a client, so the session cookie is sent back
+    assert _cookies(respx_mock.calls) == [None] + ["SESSION=1"] * 6
 
 
 def test_delete_structure_conflict_raises_invalid(respx_mock, uploader):
@@ -745,7 +761,11 @@ async def test_async_submit_and_wait(
     )
     respx_mock.post(STATUS_URL).mock(
         side_effect=[
-            httpx.Response(200, json={"executionStatus": "InProgress"}),
+            httpx.Response(
+                200,
+                json={"executionStatus": "InProgress"},
+                headers=SESSION,
+            ),
             httpx.Response(
                 200,
                 json={"executionStatus": "Completed", "outcome": "Success"},
@@ -764,6 +784,8 @@ async def test_async_submit_and_wait(
         STATUS_URL,
         STATUS_URL,
     ]
+    # The polls share a client, so the session cookie is sent back
+    assert _cookies(respx_mock.calls)[2:] == [None, "SESSION=1"]
 
 
 @pytest.mark.asyncio
@@ -794,7 +816,7 @@ async def test_async_teardown(respx_mock, async_uploader, codelist, dataset):
         return_value=httpx.Response(200, json={"requestId": 9})
     )
     respx_mock.delete(url__startswith=f"{NSI}/rest/").mock(
-        return_value=httpx.Response(200, text="x")
+        return_value=httpx.Response(200, text="x", headers=SESSION)
     )
     respx_mock.delete(f"{TRANSFER}/cleanup/dsd").mock(
         return_value=httpx.Response(200, json={"success": True})
@@ -818,6 +840,8 @@ async def test_async_teardown(respx_mock, async_uploader, codelist, dataset):
         ("DELETE", f"{NSI}/rest/codelist/TEST/CL_TEST/1.0"),
         ("DELETE", f"{TRANSFER}/cleanup/dsd"),
     ]
+    # The deletions share a client, so the session cookie is sent back
+    assert _cookies(respx_mock.calls)[2:4] == [None, "SESSION=1"]
 
 
 @pytest.mark.asyncio
