@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta, timezone
+
+import msgspec
 import pytest
 
 from pysdmx import errors
@@ -102,3 +105,43 @@ def test_concept_coded(concept_coded_representation: Concept):
 def test_concept_no_name(concept_no_name):
     with pytest.raises(errors.Invalid, match="must have a name"):
         JsonConcept.from_model(concept_no_name)
+
+
+def test_concept_time_facets_not_datetimes():
+    facets = Facets(start_time="1950", end_time="2000-Q1")
+    concept = Concept("TP", name="Time", dtype=DataType.YEAR, facets=facets)
+
+    sjson = JsonConcept.from_model(concept)
+
+    assert sjson.coreRepresentation.format.startTime == "1950"
+    assert sjson.coreRepresentation.format.endTime == "2000-Q1"
+    out = msgspec.json.decode(msgspec.json.encode(sjson), type=JsonConcept)
+    assert out.to_model([]).facets == facets
+
+
+def test_concept_time_facets_datetimes():
+    facets = Facets(
+        start_time=datetime(2000, 1, 1),
+        end_time=datetime(2020, 12, 31, tzinfo=timezone(timedelta(hours=1))),
+    )
+    concept = Concept("TP", name="Time", dtype=DataType.DATE, facets=facets)
+
+    sjson = JsonConcept.from_model(concept)
+
+    assert sjson.coreRepresentation.format.startTime == "2000-01-01T00:00:00Z"
+    assert (
+        sjson.coreRepresentation.format.endTime == "2020-12-31T00:00:00+01:00"
+    )
+
+
+@pytest.mark.parametrize(
+    "facets",
+    [Facets(time_interval="P1M"), Facets(interval=0), Facets(min_value=0)],
+)
+def test_concept_facets_are_read_back(facets):
+    concept = Concept("C", name="C", dtype=DataType.STRING, facets=facets)
+
+    sjson = JsonConcept.from_model(concept)
+
+    out = msgspec.json.decode(msgspec.json.encode(sjson), type=JsonConcept)
+    assert out.to_model([]).facets == facets

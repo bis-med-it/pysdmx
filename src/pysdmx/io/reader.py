@@ -50,7 +50,9 @@ def read_sdmx(  # noqa: C901
 
     When reading from a URL, if the server has not started to send the
     message after 60 seconds, a ``UserWarning`` is emitted, and another one
-    every 10 seconds while it keeps waiting.
+    every 10 seconds while it keeps waiting. The warnings are emitted from
+    a thread: where threads cannot be started, as in Pyodide, the message
+    is read without them.
 
     A data query that Eurostat's SDMX API queues as an asynchronous
     extraction, answering with the id of the extraction instead of the

@@ -32,6 +32,7 @@ from pysdmx.model import (
     Dataflow,
     DataStructureDefinition,
     MetadataReport,
+    Reference,
     Role,
     Schema,
 )
@@ -501,11 +502,21 @@ def test_delete_structure_urn_string_and_type_segment(respx_mock, uploader):
     assert out[0].success is True  # 204 No Content -> empty body
 
 
-def test_delete_structure_sequence_in_order(respx_mock, uploader):
-    dsd_url = f"{NSI}/rest/datastructure/MD/DSD_X/1.0"
-    cs_url = f"{NSI}/rest/conceptscheme/MD/CS_X/1.0"
-    respx_mock.delete(dsd_url).mock(return_value=httpx.Response(200, text="d"))
-    respx_mock.delete(cs_url).mock(return_value=httpx.Response(200, text="c"))
+def test_delete_structure_sequence_dependents_first(respx_mock, uploader):
+    urls = [
+        f"{NSI}/rest/{path}/1.0"
+        for path in (
+            "foo/MD/X",  # an unknown type goes first
+            "dataconstraint/MD/CR_A_DF_X",
+            "dataflow/MD/DF_X",
+            "datastructure/MD/DSD_X",
+            "conceptscheme/MD/CS_X",
+            "codelist/MD/CL_B",  # the given order is kept within a type
+            "codelist/MD/CL_A",
+        )
+    ]
+    for url in urls:
+        respx_mock.delete(url).mock(return_value=httpx.Response(200, text="x"))
 
     dsd = DataStructureDefinition(
         id="DSD_X",
@@ -515,10 +526,21 @@ def test_delete_structure_sequence_in_order(respx_mock, uploader):
         components=Components([]),
     )
     cs = ConceptScheme(id="CS_X", agency="MD", version="1.0", name="x")
-    out = uploader.delete_structure([dsd, cs])
+    out = uploader.delete_structure(
+        [
+            "Codelist=MD:CL_B(1.0)",
+            cs,
+            "Codelist=MD:CL_A(1.0)",
+            dsd,
+            Reference("Dataflow", "MD", "DF_X", "1.0"),
+            "Foo=MD:X(1.0)",
+            "urn:sdmx:org.sdmx.infomodel.registry."
+            "DataConstraint=MD:CR_A_DF_X(1.0)",
+        ]
+    )
 
-    assert [r.success for r in out] == [True, True]
-    assert [str(c.request.url) for c in respx_mock.calls] == [dsd_url, cs_url]
+    assert [r.success for r in out] == [True] * 7
+    assert [str(c.request.url) for c in respx_mock.calls] == urls
 
 
 def test_delete_structure_conflict_raises_invalid(respx_mock, uploader):
@@ -533,11 +555,19 @@ def test_delete_structure_conflict_raises_invalid(respx_mock, uploader):
         )
 
 
-def test_cleanup_dsd_short_urn(respx_mock, uploader):
+@pytest.mark.parametrize(
+    "urn",
+    [
+        "DataStructure=MD:DSD_DUMMY(1.0)",
+        "urn:sdmx:org.sdmx.infomodel.datastructure."
+        "DataStructure=MD:DSD_DUMMY(1.0)",
+    ],
+)
+def test_cleanup_dsd_urn(respx_mock, uploader, urn):
     route = respx_mock.delete(f"{TRANSFER}/cleanup/dsd").mock(
         return_value=httpx.Response(200, json={"success": True})
     )
-    result = uploader.cleanup_dsd("DataStructure=MD:DSD_DUMMY(1.0)")
+    result = uploader.cleanup_dsd(urn)
     assert result.success is True
     body = route.calls.last.request.content.decode("utf-8", "ignore")
     assert 'name="dataspace"' in body
@@ -578,7 +608,7 @@ def test_delete_structure_not_found_raises(respx_mock, uploader):
     respx_mock.delete(url).mock(return_value=httpx.Response(404))
 
     with pytest.raises(NotFound):
-        uploader.delete_structure("Dataflow=MD:DF_X(1.0)")
+        uploader.delete_structure(Reference("Dataflow", "MD", "DF_X", "1.0"))
 
 
 def test_delete_structure_without_token_raises():
@@ -590,9 +620,10 @@ def test_delete_structure_without_token_raises():
         )
 
 
-def test_delete_structure_bad_urn_raises_clear(uploader):
-    with pytest.raises(Invalid, match="short URN"):
-        uploader.delete_structure("not-a-urn")
+@pytest.mark.parametrize("urn", ["not-a-urn", "Code=MD:CL_X(1.0).A"])
+def test_delete_structure_bad_urn_raises_clear(uploader, urn):
+    with pytest.raises(Invalid, match="Expected the URN"):
+        uploader.delete_structure(urn)
 
 
 def test_parse_import_operation_result():

@@ -21,13 +21,13 @@ def async_fmr() -> AsyncRegistryClient:
 @pytest.fixture
 def query(fmr: RegistryClient) -> str:
     return (
-        f"{fmr.api_endpoint}/structure/dataconstraint/BIS.CBS/CBS_CONSTRAINTS/"
+        f"{fmr.api_endpoint}/structure/dataconstraint/BIS.CBS/CBS_CONSTRAINTS"
     )
 
 
 @pytest.fixture
 def query_ks(fmr: RegistryClient) -> str:
-    return f"{fmr.api_endpoint}/structure/dataconstraint/BIS.CBS/AL/"
+    return f"{fmr.api_endpoint}/structure/dataconstraint/BIS.CBS/AL"
 
 
 @pytest.fixture

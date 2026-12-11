@@ -1,0 +1,59 @@
+{
+    "meta": {
+        "id": "IREF052581",
+        "test": false,
+        "schema": "https://json.sdmx.org/2.0.0/sdmx-json-structure-schema.json",
+        "prepared": "2026-12-10T12:20:55Z",
+        "contentLanguages": [
+            "en"
+        ],
+        "sender": {
+            "id": "5B0"
+        }
+    },
+    "data": {
+        "metadataProviderSchemes": [
+            {
+                "links": [
+                    {
+                        "rel": "self",
+                        "href": "https://mmsu.bisinfo.org/ws/public/sdmxapi/rest/metadataproviderscheme/BIS/METADATA_PROVIDERS/1.0",
+                        "type": "metadataproviderscheme",
+                        "uri": "https://json.sdmx.org/2.0.0/sdmx-json-structure-schema.json",
+                        "urn": "urn:sdmx:org.sdmx.infomodel.base.MetadataProviderScheme=BIS:METADATA_PROVIDERS(1.0)"
+                    }
+                ],
+                "id": "METADATA_PROVIDERS",
+                "name": "DATA_PROVIDERS",
+                "names": {
+                    "en": "DATA_PROVIDERS"
+                },
+                "version": "1.0",
+                "agencyID": "BIS",
+                "isExternalReference": true,
+                "isPartial": false
+            }
+        ],
+        "metadataProvisionAgreements": [
+            {
+                "links": [
+                    {
+                        "rel": "self",
+                        "href": "https://mmsu.bisinfo.org/ws/public/sdmxapi/rest/metadataprovisionagreement/BIS.MEDIT/MEDAL_DF_CNF_BIS_MEDIT/1.0",
+                        "type": "metadataprovisionagreement",
+                        "uri": "https://json.sdmx.org/2.0.0/sdmx-json-structure-schema.json",
+                        "urn": "urn:sdmx:org.sdmx.infomodel.registry.MetadataProvisionAgreement=BIS.MEDIT:MEDAL_DF_CNF_BIS_MEDIT(1.0)"
+                    }
+                ],
+                "id": "MEDAL_DF_CNF_BIS_MEDIT",
+                "name": "MED IT Unit for MEDAL Dataflow Configuration",
+                "names": {
+                    "en": "MED IT Unit for MEDAL Dataflow Configuration"
+                },
+                "version": "1.0",
+                "agencyID": "BIS.MEDIT",
+                "isExternalReference": true
+            }
+        ]
+    }
+}
