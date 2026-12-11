@@ -1,6 +1,7 @@
 """Parsers for reading metadata."""
 
 from collections import defaultdict
+from contextlib import suppress
 from datetime import datetime
 from typing import (
     Any,
@@ -442,6 +443,7 @@ NUMBER_FACETS = (
     "interval",
 )
 BOOL_FACETS = ("is_sequence", "is_multilingual")
+XS_BOOLEAN = {"true": True, "1": True, "false": False, "0": False}
 
 
 def _parse_facet(facet: str, value: str) -> Any:
@@ -453,16 +455,16 @@ def _parse_facet(facet: str, value: str) -> Any:
 
     Returns:
         A boolean, an integer or a number (an integer, if possible, or a
-        float), depending on the facet. Any other facet is a string.
+        float), depending on the facet. Any other facet is a string, and
+        so is a value that cannot be converted, which Facets rejects.
     """
     if facet in BOOL_FACETS:
-        return value in ("true", "1")
-    if facet in INT_FACETS:
-        return int(value)
-    if facet in NUMBER_FACETS:
-        try:
+        return XS_BOOLEAN.get(value, value)
+    with suppress(ValueError):
+        if facet in INT_FACETS or facet in NUMBER_FACETS:
             return int(value)
-        except ValueError:
+    with suppress(ValueError):
+        if facet in NUMBER_FACETS:
             return float(value)
     return value
 

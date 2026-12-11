@@ -101,7 +101,22 @@ def test_time_facets_serialization(fmt):
         assert fmt.decode(fmt.encode(f), type=Facets) == f
 
 
-@pytest.mark.parametrize("facet", ["start_time", "end_time"])
-def test_time_facets_must_be_datetimes_or_strings(facet):
-    with pytest.raises(Invalid, match=f"{facet} must be a datetime or a"):
-        Facets(**{facet: 123})
+@pytest.mark.parametrize(
+    ("facet", "value", "expected"),
+    [
+        ("min_length", "1", "an integer, not str"),
+        ("max_length", 1.5, "an integer, not float"),
+        ("decimals", True, "an integer, not bool"),
+        ("min_value", "1.5", "a number, not str"),
+        ("interval", False, "a number, not bool"),
+        ("time_interval", 1, "a string, not int"),
+        ("pattern", 1, "a string, not int"),
+        ("start_time", 123, "a datetime or a string, not int"),
+        ("end_time", 123, "a datetime or a string, not int"),
+        ("is_sequence", "false", "a boolean, not str"),
+        ("is_multilingual", None, "a boolean, not NoneType"),
+    ],
+)
+def test_facets_must_have_the_expected_type(facet, value, expected):
+    with pytest.raises(Invalid, match=f"{facet} must be {expected}"):
+        Facets(**{facet: value})

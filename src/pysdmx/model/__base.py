@@ -1,7 +1,16 @@
 import re
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Literal, Optional, Sequence, Union
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    Literal,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 from msgspec import Struct
 from msgspec.structs import force_setattr
@@ -290,6 +299,30 @@ def _to_time_facet(value: str) -> Union[datetime, str]:
         return value
 
 
+# The types allowed for each facet, and how to describe them in an error.
+_INTEGER = (int, "an integer")
+_NUMBER = ((int, float), "a number")
+_STRING = (str, "a string")
+_TIME = ((datetime, str), "a datetime or a string")
+_BOOLEAN = (bool, "a boolean")
+_FACET_TYPES: Dict[str, Tuple[Any, str]] = {
+    "min_length": _INTEGER,
+    "max_length": _INTEGER,
+    "min_value": _NUMBER,
+    "max_value": _NUMBER,
+    "start_value": _NUMBER,
+    "end_value": _NUMBER,
+    "interval": _NUMBER,
+    "time_interval": _STRING,
+    "decimals": _INTEGER,
+    "pattern": _STRING,
+    "start_time": _TIME,
+    "end_time": _TIME,
+    "is_sequence": _BOOLEAN,
+    "is_multilingual": _BOOLEAN,
+}
+
+
 class Facets(Struct, frozen=True, omit_defaults=True, repr_omit_defaults=True):
     """Additional information about the expected values.
 
@@ -343,21 +376,27 @@ class Facets(Struct, frozen=True, omit_defaults=True, repr_omit_defaults=True):
     """Whether the text can be in multiple languages."""
 
     def __post_init__(self) -> None:
-        """Checks the time facets and holds dates and date-times as datetimes.
+        """Checks the facets and holds dates and date-times as datetimes.
 
         Raises:
-            Invalid: If a time facet is neither a datetime nor a string.
+            Invalid: If a facet does not have the expected type.
         """
+        for facet, (types, expected) in _FACET_TYPES.items():
+            value = getattr(self, facet)
+            if value is None and types is not bool:
+                continue
+            # A boolean is an integer in Python, but not in SDMX.
+            if not isinstance(value, types) or (
+                isinstance(value, bool) and types is not bool
+            ):
+                raise Invalid(
+                    "Invalid facet",
+                    f"{facet} must be {expected}, not {type(value).__name__}.",
+                )
         for facet in ("start_time", "end_time"):
             value = getattr(self, facet)
             if isinstance(value, str):
                 force_setattr(self, facet, _to_time_facet(value))
-            elif value is not None and not isinstance(value, datetime):
-                raise Invalid(
-                    "Invalid time facet",
-                    f"{facet} must be a datetime or a string, "
-                    f"not {type(value).__name__}.",
-                )
 
     def __str__(self) -> str:
         """Custom string representation without the class name."""
