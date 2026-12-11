@@ -271,6 +271,31 @@ class RegistryTransactionsClient(_RegistryTransactionsBase):
         timeout: Seconds to wait for a request. Defaults to 60.
     """
 
+    def _request(
+        self,
+        client: httpx.Client,
+        method: str,
+        url: str,
+        *,
+        auth: Optional[httpx.Auth] = None,
+        headers: Optional[Dict[str, str]] = None,
+        content: Optional[Union[str, bytes]] = None,
+    ) -> bytes:
+        """Send a request with an open client and return the body."""
+        try:
+            response = client.request(
+                method,
+                url,
+                headers=headers,
+                content=content,
+                timeout=self._timeout,
+                auth=auth,
+            )
+            response.raise_for_status()
+        except (httpx.RequestError, httpx.HTTPStatusError) as error:
+            map_httpx_errors(error)
+        return response.content
+
     def _send(
         self,
         method: str,
@@ -282,19 +307,14 @@ class RegistryTransactionsClient(_RegistryTransactionsBase):
     ) -> bytes:
         """Send a request and return the body of the response."""
         with httpx.Client(verify=self._ssl_context) as client:
-            try:
-                response = client.request(
-                    method,
-                    url,
-                    headers=headers,
-                    content=content,
-                    timeout=self._timeout,
-                    auth=auth,
-                )
-                response.raise_for_status()
-            except (httpx.RequestError, httpx.HTTPStatusError) as error:
-                map_httpx_errors(error)
-            return response.content
+            return self._request(
+                client,
+                method,
+                url,
+                auth=auth,
+                headers=headers,
+                content=content,
+            )
 
     def list_transactions(
         self, updated_after: Optional[datetime] = None
@@ -345,6 +365,31 @@ class AsyncRegistryTransactionsClient(_RegistryTransactionsBase):
         timeout: Seconds to wait for a request. Defaults to 60.
     """
 
+    async def _request(
+        self,
+        client: httpx.AsyncClient,
+        method: str,
+        url: str,
+        *,
+        auth: Optional[httpx.Auth] = None,
+        headers: Optional[Dict[str, str]] = None,
+        content: Optional[Union[str, bytes]] = None,
+    ) -> bytes:
+        """Send a request with an open client and return the body."""
+        try:
+            response = await client.request(
+                method,
+                url,
+                headers=headers,
+                content=content,
+                timeout=self._timeout,
+                auth=auth,
+            )
+            response.raise_for_status()
+        except (httpx.RequestError, httpx.HTTPStatusError) as error:
+            map_httpx_errors(error)
+        return response.content
+
     async def _send(
         self,
         method: str,
@@ -356,19 +401,14 @@ class AsyncRegistryTransactionsClient(_RegistryTransactionsBase):
     ) -> bytes:
         """Send a request and return the body of the response."""
         async with httpx.AsyncClient(verify=self._ssl_context) as client:
-            try:
-                response = await client.request(
-                    method,
-                    url,
-                    headers=headers,
-                    content=content,
-                    timeout=self._timeout,
-                    auth=auth,
-                )
-                response.raise_for_status()
-            except (httpx.RequestError, httpx.HTTPStatusError) as error:
-                map_httpx_errors(error)
-            return response.content
+            return await self._request(
+                client,
+                method,
+                url,
+                auth=auth,
+                headers=headers,
+                content=content,
+            )
 
     async def list_transactions(
         self, updated_after: Optional[datetime] = None
@@ -710,8 +750,13 @@ class RegistryMaintenanceClient(
             InternalError: If the FMR returns a server error.
             Unavailable: If the FMR cannot be reached.
         """
-        for url in self._deletion_urls(artefacts):
-            self._send("DELETE", url, auth=self._auth())
+        urls = self._deletion_urls(artefacts)
+        auth = self._auth()
+        # One client for the batch: the deletions share a connection and
+        # the cookies set by the FMR
+        with httpx.Client(verify=self._ssl_context) as client:
+            for url in urls:
+                self._request(client, "DELETE", url, auth=auth)
 
 
 class AsyncRegistryMaintenanceClient(
@@ -848,5 +893,10 @@ class AsyncRegistryMaintenanceClient(
             InternalError: If the FMR returns a server error.
             Unavailable: If the FMR cannot be reached.
         """
-        for url in self._deletion_urls(artefacts):
-            await self._send("DELETE", url, auth=self._auth())
+        urls = self._deletion_urls(artefacts)
+        auth = self._auth()
+        # One client for the batch: the deletions share a connection and
+        # the cookies set by the FMR
+        async with httpx.AsyncClient(verify=self._ssl_context) as client:
+            for url in urls:
+                await self._request(client, "DELETE", url, auth=auth)

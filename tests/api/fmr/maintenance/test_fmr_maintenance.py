@@ -465,7 +465,9 @@ def test_delete_structures_dependents_first(
     respx_mock, structure, end_point_in, end_point_out_structure, user, pwd
 ):
     respx_mock.delete(url__startswith=end_point_out_structure).mock(
-        return_value=httpx.Response(200)
+        return_value=httpx.Response(
+            200, headers={"Set-Cookie": "JSESSIONID=abc; Path=/"}
+        )
     )
     client = RegistryMaintenanceClient(end_point_in, user, pwd)
 
@@ -484,6 +486,12 @@ def test_delete_structures_dependents_first(
         f"{end_point_out_structure}/dataflow/TEST/DF/1.0",
         f"{end_point_out_structure}/datastructure/TEST/DSD/1.0",
         f"{end_point_out_structure}/codelist/TEST/CL_TEST/1.0",
+    ]
+    # The deletions share a client, so the session cookie is sent back
+    assert [c.request.headers.get("Cookie") for c in respx_mock.calls] == [
+        None,
+        "JSESSIONID=abc",
+        "JSESSIONID=abc",
     ]
     assert respx_mock.calls[0].request.headers["Authorization"] == (
         __compute_pwd(user, pwd)
@@ -533,7 +541,9 @@ async def test_async_maintenance(
         return_value=httpx.Response(200)
     )
     respx_mock.delete(url__startswith=end_point_out_structure).mock(
-        return_value=httpx.Response(200)
+        return_value=httpx.Response(
+            200, headers={"Set-Cookie": "JSESSIONID=abc; Path=/"}
+        )
     )
     client = AsyncRegistryMaintenanceClient(
         end_point_in, access_token=access_token
@@ -562,4 +572,11 @@ async def test_async_maintenance(
         ("POST", end_point_out_report),
         ("DELETE", f"{end_point_out_structure}/dataflow/TEST/DF/1.0"),
         ("DELETE", f"{end_point_out_structure}/codelist/TEST/CL_TEST/1.0"),
+    ]
+    # The deletions share a client, so the session cookie is sent back
+    assert [c.request.headers.get("Cookie") for c in respx_mock.calls] == [
+        None,
+        None,
+        None,
+        "JSESSIONID=abc",
     ]
