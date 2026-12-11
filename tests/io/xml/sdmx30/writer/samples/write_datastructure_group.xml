@@ -4225,13 +4225,13 @@ The main aims of the ILO are to promote rights at work, encourage decent employm
 						</str:Attribute>
 					</str:AttributeList>
 					<str:MeasureList>
-						<str:Measure id="OBS_VALUE" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Measure=BIS:BIS_CBS(1.0).OBS_VALUE">
+						<str:Measure usage="optional" id="OBS_VALUE" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Measure=BIS:BIS_CBS(1.0).OBS_VALUE">
 							<str:ConceptIdentity>urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=BIS:STANDALONE_CONCEPT_SCHEME(1.0).OBS_VALUE</str:ConceptIdentity>
 							<str:LocalRepresentation>
 								<str:TextFormat minLength="1" maxLength="15" textType="String"/>
 							</str:LocalRepresentation>
 						</str:Measure>
-						<str:Measure id="OBS_VALUE1" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Measure=BIS:BIS_CBS(1.0).OBS_VALUE1">
+						<str:Measure usage="optional" id="OBS_VALUE1" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Measure=BIS:BIS_CBS(1.0).OBS_VALUE1">
 							<str:ConceptIdentity>urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=BIS:STANDALONE_CONCEPT_SCHEME(1.0).OBS_VALUE1</str:ConceptIdentity>
 							<str:LocalRepresentation>
 								<str:TextFormat minLength="1" maxLength="15" textType="String"/>
