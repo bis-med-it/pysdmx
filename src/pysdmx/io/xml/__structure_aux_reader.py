@@ -1,6 +1,7 @@
 """Parsers for reading metadata."""
 
 from collections import defaultdict
+from contextlib import suppress
 from datetime import datetime
 from typing import (
     Any,
@@ -442,10 +443,43 @@ FACETS_MAPPING = {
     "startTime": "start_time",
     "endTime": "end_time",
     "isSequence": "is_sequence",
+    "isMultiLingual": "is_multilingual",
 }
 
-# Facets holding SDMX datetimes, read as timezone-aware datetimes.
-TIME_FACETS = ("start_time", "end_time")
+# Facets that are not strings: integers, numbers and booleans.
+INT_FACETS = ("min_length", "max_length", "decimals")
+NUMBER_FACETS = (
+    "min_value",
+    "max_value",
+    "start_value",
+    "end_value",
+    "interval",
+)
+BOOL_FACETS = ("is_sequence", "is_multilingual")
+XS_BOOLEAN = {"true": True, "1": True, "false": False, "0": False}
+
+
+def _parse_facet(facet: str, value: str) -> Any:
+    """Converts a facet read from SDMX-ML into its type in the model.
+
+    Args:
+        facet: The name of the facet in the model.
+        value: The facet, as written in the SDMX-ML message.
+
+    Returns:
+        A boolean, an integer or a number (an integer, if possible, or a
+        float), depending on the facet. Any other facet is a string, and
+        so is a value that cannot be converted, which Facets rejects.
+    """
+    if facet in BOOL_FACETS:
+        return XS_BOOLEAN.get(value, value)
+    with suppress(ValueError):
+        if facet in INT_FACETS or facet in NUMBER_FACETS:
+            return int(value)
+    with suppress(ValueError):
+        if facet in NUMBER_FACETS:
+            return float(value)
+    return value
 
 
 def _parse_datetime(value: str) -> datetime:
@@ -463,26 +497,6 @@ def _parse_datetime(value: str) -> datetime:
     return ensure_tz_aware(
         datetime.fromisoformat(value.replace("Z", "+00:00"))
     )
-
-
-def _parse_time_facet(value: str) -> Union[datetime, str]:
-    """Parses a time facet into a timezone-aware datetime.
-
-    SDMX-ML time facets accept any standard time period, so values that
-    cannot be parsed as ISO 8601 datetimes (e.g. reporting periods such
-    as ``2000-Q1``) are kept as strings. Datetimes without timezone
-    information are assumed to be expressed in UTC.
-
-    Args:
-        value: The facet value to be parsed.
-
-    Returns:
-        A timezone-aware datetime, or the original string.
-    """
-    try:
-        return _parse_datetime(value)
-    except ValueError:
-        return value
 
 
 def _extract_text(element: Any) -> str:
@@ -658,15 +672,10 @@ class StructureParser(Struct):
 
             if key in FACETS_MAPPING:
                 facet_kwargs = {
-                    FACETS_MAPPING[k]: v
+                    FACETS_MAPPING[k]: _parse_facet(FACETS_MAPPING[k], v)
                     for k, v in json_fac.items()
                     if k in FACETS_MAPPING
                 }
-                for time_facet in TIME_FACETS:
-                    if time_facet in facet_kwargs:
-                        facet_kwargs[time_facet] = _parse_time_facet(
-                            facet_kwargs[time_facet]
-                        )
                 json_obj[FACETS.lower()] = Facets(**facet_kwargs)
 
     @staticmethod
@@ -1078,12 +1087,26 @@ class StructureParser(Struct):
                 if dataflow.id == dataflow_ref[ID]:
                     json_obj[DFW_LOW] = dataflow
 
+    def __format_component_array_def(
+        self, comp: Dict[str, Any], role: Role
+    ) -> None:
+        """Sets the array_def of a DSD attribute or measure, if any.
+
+        SDMX-ML 3.x sets the number of values of attributes and measures
+        with minOccurs and maxOccurs on their LocalRepresentation.
+        """
+        if role != Role.DIMENSION and isinstance(comp.get(LOCAL_REP), dict):
+            array_def = self.__array_def(comp[LOCAL_REP])
+            if array_def is not None:
+                comp["array_def"] = array_def
+
     def __format_component(
         self, comp: Dict[str, Any], role: Role, element_info: Dict[str, Any]
     ) -> Component:
         comp[ROLE.lower()] = role
         comp[REQUIRED] = True
 
+        self.__format_component_array_def(comp, role)
         self.__format_local_rep(comp) if LOCAL_REP in comp else None
 
         if LINK in comp:
@@ -1354,6 +1377,9 @@ class StructureParser(Struct):
     @staticmethod
     def __array_def(att_elem: Dict[str, Any]) -> Optional[ArrayBoundaries]:
         """Builds ArrayBoundaries from minOccurs / maxOccurs.
+
+        The element is an MSD MetadataAttribute, or the LocalRepresentation
+        of a DSD attribute or measure (SDMX-ML 3.x).
 
         Mirrors ``JsonMetadataAttribute.to_model``: an array definition is
         only created when the attribute is genuinely multi-valued
@@ -1769,8 +1795,9 @@ class StructureParser(Struct):
         # User Defined Operator Handling
         _format_lower_key("OperatorDefinition", json_vtl)
         # Dataflow Mapping
+        # (an element with no attributes nor children is parsed as None)
         if "ToVtlMapping" in json_vtl:
-            to_vtl = json_vtl.pop("ToVtlMapping")
+            to_vtl = json_vtl.pop("ToVtlMapping") or {}
             if "ToVtlSubSpace" in to_vtl:
                 to_vtl["to_vtl_sub_space"] = tuple(
                     add_list(to_vtl["ToVtlSubSpace"]["Key"])
@@ -1778,7 +1805,7 @@ class StructureParser(Struct):
                 del to_vtl["ToVtlSubSpace"]
             json_vtl["to_vtl_mapping_method"] = ToVtlMapping(**to_vtl)
         if "FromVtlMapping" in json_vtl:
-            from_vtl = json_vtl.pop("FromVtlMapping")
+            from_vtl = json_vtl.pop("FromVtlMapping") or {}
             if "FromVtlSuperSpace" in from_vtl:
                 from_vtl["from_vtl_sub_space"] = tuple(
                     add_list(from_vtl["FromVtlSuperSpace"]["Key"])

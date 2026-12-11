@@ -141,6 +141,7 @@ from pysdmx.io.xml.__write_aux import (
     MSG_CONTENT_PKG_31,
     MSG_CONTENT_PKG_32,
     __escape_xml,
+    __escape_xml_attribute,
     __escape_xml_vtl,
     __to_lower_camel_case,
     add_indent,
@@ -218,6 +219,7 @@ from pysdmx.model.__base import (
     VersionableArtefact,
 )
 from pysdmx.model.dataflow import (
+    ArrayBoundaries,
     Component,
     Dataflow,
     DataStructureDefinition,
@@ -943,13 +945,35 @@ def __write_representation(
             item.local_dtype, item.local_facets, type_, indent
         )
 
-    representation += f"{indent}<{ABBR_STR}:{LOCAL_REP}>"
+    # SDMX-ML 3.x sets the number of values of attributes and measures on
+    # their LocalRepresentation. SDMX-ML 2.1 cannot express it.
+    occurs = ""
+    if (
+        references_30
+        and item.role != Role.DIMENSION
+        and item.array_def is not None
+    ):
+        occurs = __write_occurs(item.array_def)
+
+    representation += f"{indent}<{ABBR_STR}:{LOCAL_REP}{occurs}>"
     if len(local_representation) == 0:
         representation += f"{add_indent(indent)}<{ABBR_STR}:{TEXT_FORMAT}/>"
     representation += local_representation
     representation += f"{indent}</{ABBR_STR}:{LOCAL_REP}>"
 
     return representation
+
+
+def __write_occurs(array_def: ArrayBoundaries) -> str:
+    """Writes the minOccurs and maxOccurs XML attributes of an array."""
+    max_occurs = (
+        "unbounded" if array_def.max_size is None else str(array_def.max_size)
+    )
+    return f' {MIN_OCCURS}="{array_def.min_size}" {MAX_OCCURS}="{max_occurs}"'
+
+
+# Facets whose attribute is not their name in lower camel case.
+FACET_ATTRIBUTES = {"is_multilingual": "isMultiLingual"}
 
 
 def __write_text_format(
@@ -964,15 +988,18 @@ def __write_text_format(
         # Writing only facets not using default values
         active_facets = facets.__rich_repr__()
         for facet, value, *_ in active_facets:  # type: ignore[misc]
-            facet = __to_lower_camel_case(facet)
+            attribute = FACET_ATTRIBUTES.get(
+                facet, __to_lower_camel_case(facet)
+            )
             if isinstance(value, datetime):
                 value = format_datetime(value)
-            outfile += f' {facet}="{value}"'
+            elif isinstance(value, bool):
+                value = str(value).lower()
+            outfile += f' {attribute}="{__escape_xml_attribute(str(value))}"'
     if dtype is not None:
-        outfile += f" {TEXT_TYPE}={dtype.value!r}"
+        outfile += f' {TEXT_TYPE}="{dtype.value}"'
     outfile += "/>"
 
-    outfile = outfile.replace("'", '"')
     return outfile
 
 
@@ -1142,13 +1169,7 @@ def __write_metadata_attribute(
     label = f"{ABBR_STR}:{METADATA_ATT}"
     attrs = f" {ID}={component.id!r}"
     if component.array_def is not None:
-        min_occurs = component.array_def.min_size
-        if component.array_def.max_size is None:
-            max_occurs = "unbounded"
-        else:
-            max_occurs = str(component.array_def.max_size)
-        attrs += f" {MIN_OCCURS}={str(min_occurs)!r}"
-        attrs += f" {MAX_OCCURS}={max_occurs!r}"
+        attrs += __write_occurs(component.array_def)
     if component.is_presentational:
         attrs += f" {IS_PRESENTATIONAL}={'true'!r}"
     attrs = attrs.replace("'", '"')
@@ -2579,6 +2600,19 @@ def __write_structures(
     return outfile
 
 
+def __method_attrib(method: Optional[str]) -> str:
+    """Gives the method attribute of a ToVtlMapping or a FromVtlMapping.
+
+    Args:
+        method: The mapping method, if any
+
+    Returns:
+        The attribute, preceded by a space, or an empty string if there
+        is no method, as the attribute is optional
+    """
+    return "" if method is None else f" method={method!r}"
+
+
 def _write_vtl(  # noqa: C901
     item_or_scheme: Union[Item, ItemScheme],
     indent: str,
@@ -2662,15 +2696,16 @@ def _write_vtl(  # noqa: C901
                 )
             if item_or_scheme.to_vtl_mapping_method is not None:
                 to_vtl = item_or_scheme.to_vtl_mapping_method
+                method = __method_attrib(to_vtl.method)
                 if len(to_vtl.to_vtl_sub_space) == 0:
                     data += (
-                        f"{add_indent(indent)}<{ABBR_STR}:ToVtlMapping "
-                        f"method='{to_vtl.method}' />"
+                        f"{add_indent(indent)}<{ABBR_STR}:ToVtlMapping"
+                        f"{method} />"
                     )
                 else:
                     data += (
-                        f"{add_indent(indent)}<{ABBR_STR}:ToVtlMapping "
-                        f"method='{to_vtl.method}'>"
+                        f"{add_indent(indent)}<{ABBR_STR}:ToVtlMapping"
+                        f"{method}>"
                     )
                     indent_2 = add_indent(add_indent(indent))
                     data += f"{indent_2}<{ABBR_STR}:ToVtlSubSpace>"
@@ -2684,17 +2719,16 @@ def _write_vtl(  # noqa: C901
 
             if item_or_scheme.from_vtl_mapping_method is not None:
                 from_vtl = item_or_scheme.from_vtl_mapping_method
+                method = __method_attrib(from_vtl.method)
                 if len(from_vtl.from_vtl_sub_space) == 0:
                     data += (
-                        f"{add_indent(indent)}<{ABBR_STR}:FromVtlMapping "
-                        f"method={from_vtl.method!r} />"
-                        if from_vtl.method is not None
-                        else f"method='{from_vtl.method}' />"
+                        f"{add_indent(indent)}<{ABBR_STR}:FromVtlMapping"
+                        f"{method} />"
                     )
                 else:
                     data += (
-                        f"{add_indent(indent)}<{ABBR_STR}:FromVtlMapping "
-                        f"method='{from_vtl.method}'>"
+                        f"{add_indent(indent)}<{ABBR_STR}:FromVtlMapping"
+                        f"{method}>"
                     )
                     indent_2 = add_indent(add_indent(indent))
                     data += f"{indent_2}<{ABBR_STR}:FromVtlSuperSpace>"

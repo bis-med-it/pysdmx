@@ -4,7 +4,7 @@ from typing import Iterable, List, Sequence
 
 from pysdmx.errors import Invalid
 from pysdmx.io.csv.__csv_aux_reader import (
-    __generate_dataset_from_sdmx_csv,
+    __generate_datasets_from_sdmx_csv,
     read_csv_chunks,
 )
 from pysdmx.io.pd import PandasDataset
@@ -42,8 +42,8 @@ def read_stream(chunks: Iterable[str]) -> List[PandasDataset]:
             "Check the docs for the proper structure on content.",
         )
 
-    # Convert all columns to strings
-    df_csv = df_csv.astype(str).replace({"nan": "NaN", "<NA>": "NaN"})
+    # Normalise the nan and <NA> markers to NaN
+    df_csv = df_csv.replace({"nan": "NaN", "<NA>": "NaN"})
     df_csv = drop_labels(df_csv)
 
     # Grouping columns to separate datasets
@@ -55,11 +55,11 @@ def read_stream(chunks: Iterable[str]) -> List[PandasDataset]:
     # different unique_ids as keys
     payload = []
     for df in list_df:
-        # Generate a dataset from each subset of the DataFrame
-        dataset = __generate_dataset_from_sdmx_csv(data=df)
+        # Generate the datasets (one per action) of each structure
+        datasets = __generate_datasets_from_sdmx_csv(data=df)
 
-        # Add the dataset to the payload dictionary
-        payload.append(dataset)
+        # Add the datasets to the payload
+        payload.extend(datasets)
 
     # Return the payload generated
     return payload

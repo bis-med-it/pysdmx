@@ -6,6 +6,8 @@ import pytest
 
 from pysdmx import errors
 from pysdmx.api.fmr.maintenance import RegistryMaintenanceClient
+from pysdmx.io import read_sdmx
+from pysdmx.io.format import Format
 from pysdmx.io.json.sdmxjson2.messages import (
     JsonMetadataMessage,
     JsonStructureMessage,
@@ -21,6 +23,7 @@ from pysdmx.model import (
     MetadataAttribute,
     MetadataReport,
     Organisation,
+    Reference,
 )
 from pysdmx.model.message import Header
 
@@ -127,6 +130,7 @@ def test_structure_maintenance(
     assert "Authorization" in request.headers
     expected = __compute_pwd(user, pwd)
     assert request.headers["Authorization"] == expected
+    assert request.headers["Content-Type"] == "application/json"
 
     # Check content
     msg = (
@@ -192,6 +196,7 @@ def test_report_maintenance(
     assert "Authorization" in request.headers
     expected = __compute_pwd(user, pwd)
     assert request.headers["Authorization"] == expected
+    assert request.headers["Content-Type"] == "application/json"
 
     # Check content
     msg = (
@@ -426,3 +431,76 @@ def test_structure_maintenance_only_availability_constraints(
 
     # No request is sent
     assert respx_mock.calls.call_count == 0
+
+
+@pytest.mark.xml
+def test_structure_maintenance_sdmx_ml(
+    respx_mock, end_point_in, end_point_out_structure, user, pwd
+):
+    # SDMX-ML 2.1 keeps the finality of a structure with a two-part version
+    cd = Code("A", name="Code A")
+    cl = Codelist("CL", agency="TEST", name="CL", is_final=True, items=(cd,))
+    respx_mock.post(end_point_out_structure).mock(
+        return_value=httpx.Response(200)
+    )
+    client = RegistryMaintenanceClient(end_point_in, user, pwd)
+
+    client.put_structures([cl], structure_format=Format.STRUCTURE_SDMX_ML_2_1)
+
+    request = respx_mock.calls[0].request
+    assert request.headers["Content-Type"] == "application/xml"
+    assert read_sdmx(request.content.decode()).structures[0].is_final is True
+
+
+def test_delete_structures_dependents_first(
+    respx_mock, structure, end_point_in, end_point_out_structure, user, pwd
+):
+    respx_mock.delete(url__startswith=end_point_out_structure).mock(
+        return_value=httpx.Response(200)
+    )
+    client = RegistryMaintenanceClient(end_point_in, user, pwd)
+
+    client.delete_structure(
+        [
+            structure,
+            "urn:sdmx:org.sdmx.infomodel.datastructure."
+            "DataStructure=TEST:DSD(1.0)",
+            Reference(
+                sdmx_type="Dataflow", agency="TEST", id="DF", version="1.0"
+            ),
+        ]
+    )
+
+    assert [str(c.request.url) for c in respx_mock.calls] == [
+        f"{end_point_out_structure}/dataflow/TEST/DF/1.0",
+        f"{end_point_out_structure}/datastructure/TEST/DSD/1.0",
+        f"{end_point_out_structure}/codelist/TEST/CL_TEST/1.0",
+    ]
+    assert respx_mock.calls[0].request.headers["Authorization"] == (
+        __compute_pwd(user, pwd)
+    )
+
+
+def test_delete_structure_refused(
+    respx_mock, end_point_in, end_point_out_structure, user, pwd
+):
+    msg = "Codelist TEST:CL(1.0) is referenced by DataStructure TEST:DSD(1.0)"
+    respx_mock.delete(url__startswith=end_point_out_structure).mock(
+        return_value=httpx.Response(400, text=msg)
+    )
+    client = RegistryMaintenanceClient(end_point_in, user, pwd)
+
+    with pytest.raises(errors.Invalid, match="referenced by DataStructure"):
+        client.delete_structure(
+            ["Codelist=TEST:CL(1.0)", "Codelist=TEST:X(1.0)"]
+        )
+
+    assert respx_mock.calls.call_count == 1
+
+
+@pytest.mark.parametrize("urn", ["CL_TEST", "Code=TEST:CL_TEST(1.0).A"])
+def test_delete_structure_invalid_reference(urn, end_point_in, user, pwd):
+    client = RegistryMaintenanceClient(end_point_in, user, pwd)
+
+    with pytest.raises(errors.Invalid, match="Expected the URN"):
+        client.delete_structure(urn)
