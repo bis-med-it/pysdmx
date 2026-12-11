@@ -216,6 +216,9 @@ def _submission_from_status(text: str) -> SubmissionResult:
         return SubmissionResult(success=False, message=text.strip())
     lower = {k.lower(): v for k, v in payload.items()}
     outcome = lower.get("outcome")
+    # Transfer answers "None" while the request has no outcome yet
+    if outcome == "None":
+        outcome = None
     logs = tuple(
         str(e.get("message") or e) if isinstance(e, dict) else str(e)
         for e in (lower.get("logs") or [])
@@ -1126,13 +1129,35 @@ class _StatUploaderBase:
             content_type=structure_format.value,
         )
 
+    @staticmethod
+    def _datasets(
+        dataset: Union[Dataset, Sequence[Dataset]],
+    ) -> list[Dataset]:
+        """Return the dataset(s) of a call as a list.
+
+        Raises:
+            errors.Invalid: If it is an empty sequence.
+        """
+        datasets = [dataset] if isinstance(dataset, Dataset) else list(dataset)
+        if not datasets:
+            raise errors.Invalid(
+                "Missing dataset",
+                "At least one dataset is required; got an empty sequence.",
+            )
+        return datasets
+
     def _import_request(
         self,
         dataset: Union[Dataset, Sequence[Dataset]],
         dataspace: Optional[str],
         data_format: Format,
     ) -> _Request:
-        """Return the request uploading dataset(s) to the Transfer service."""
+        """Return the request uploading dataset(s) to the Transfer service.
+
+        Raises:
+            errors.Invalid: If there is no dataset, or no data space.
+        """
+        self._datasets(dataset)
         space = self._resolve_dataspace(dataspace)
         body = write_sdmx(dataset, data_format) or ""
         # The Transfer file part must declare a plain content-type from
@@ -1155,9 +1180,9 @@ class _StatUploaderBase:
         dataspace: Optional[str],
     ) -> _Request:
         """Return the request deleting the observations of dataset(s)."""
-        datasets = [dataset] if isinstance(dataset, Dataset) else list(dataset)
         marked = [
-            structs.replace(d, action=ActionType.Delete) for d in datasets
+            structs.replace(d, action=ActionType.Delete)
+            for d in self._datasets(dataset)
         ]
         # Delete always uses SDMX-CSV 2.0 (the per-row ACTION column).
         return self._import_request(
@@ -1239,15 +1264,46 @@ class _StatUploaderBase:
         )
 
     def _status_request(
-        self, request_id: str, dataspace: Optional[str]
+        self,
+        request_id: Optional[Union[int, str]],
+        dataspace: Optional[str],
     ) -> _Request:
-        """Return the request polling the status of a data submission."""
+        """Return the request polling the status of a data submission.
+
+        Raises:
+            errors.Invalid: If there is no request id, or no data space.
+        """
+        if request_id is None:
+            raise errors.Invalid(
+                "Missing request id",
+                "The status of a submission is polled with its request "
+                "id; got None (the service acknowledged the submission "
+                "without one).",
+            )
         space = self._resolve_dataspace(dataspace)
         return _Request(
             "POST",
             f"{self._transfer}/status/request",
-            data={"dataspace": space, "id": request_id},
+            data={"dataspace": space, "id": str(request_id)},
         )
+
+    @staticmethod
+    def _polls(wait: bool, attempts: int) -> int:
+        """Return how many times the status of a submission is polled.
+
+        Raises:
+            errors.Invalid: If ``wait`` is set and ``attempts`` is lower
+                than 1.
+        """
+        if not wait:
+            return 1
+        if attempts < 1:
+            raise errors.Invalid(
+                "Invalid attempts",
+                "The status is polled at least once when waiting; got "
+                f"attempts={attempts}.",
+            )
+        return attempts
 
     @staticmethod
     def _accepted(result: StructureSubmissionResult) -> None:
@@ -1295,7 +1351,7 @@ class StatUploader(_StatUploaderBase):
     """
 
     def _client(self) -> httpx.Client:
-        """Return the client that sends the requests of a method call."""
+        """Return a new client to send requests with."""
         return httpx.Client(verify=self._ssl, follow_redirects=True)
 
     def _request(
@@ -1456,8 +1512,8 @@ class StatUploader(_StatUploaderBase):
 
         Raises:
             errors.Unauthorized: If the token is missing or rejected.
-            errors.Invalid: If no data space is set, or the service
-                returns a client error.
+            errors.Invalid: If ``dataset`` is an empty sequence, no data
+                space is set, or the service returns a client error.
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
@@ -1489,8 +1545,8 @@ class StatUploader(_StatUploaderBase):
 
         Raises:
             errors.Unauthorized: If the token is missing or rejected.
-            errors.Invalid: If no data space is set, or the service
-                returns a client error.
+            errors.Invalid: If ``dataset`` is an empty sequence, no data
+                space is set, or the service returns a client error.
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
@@ -1628,26 +1684,22 @@ class StatUploader(_StatUploaderBase):
 
         Raises:
             errors.Unauthorized: If the token is missing or rejected.
-            errors.Invalid: If the structure submission was not
-                successful (the data is then not submitted), if no data
-                space is set, or the service returns a client error.
+            errors.Invalid: If no data space is set (nothing is then
+                submitted), if the structure submission was not
+                successful (the data is then not submitted), or the
+                service returns a client error.
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
-        # One client for both steps: they share a connection when the
-        # NSI and Transfer services are on the same host
-        with self._client() as client:
-            request = self._structure_request(structures, structure_format)
-            response = self._request(client, request)
-            self._accepted(_structure_result(response.text))
-            request = self._import_request(
-                dataset, dataspace, Format.DATA_SDMX_CSV_2_0_0
-            )
-            return _submission_from_import(self._request(client, request).text)
+        # Without a data space the data cannot be submitted: fail before
+        # the structures are
+        self._resolve_dataspace(dataspace)
+        self._accepted(self.submit_structure(structures, structure_format))
+        return self.submit_data(dataset, dataspace=dataspace)
 
     def submission_status(
         self,
-        request_id: str,
+        request_id: Optional[Union[int, str]],
         dataspace: Optional[str] = None,
         *,
         wait: bool = False,
@@ -1661,14 +1713,15 @@ class StatUploader(_StatUploaderBase):
 
         Args:
             request_id: The transaction id returned by :meth:`submit_data`
-                or :meth:`submit`.
+                or :meth:`submit` (the ``request_id`` of their result).
             dataspace: The data space the request was submitted to;
                 defaults to the one set on the connector.
             wait: When True, poll until the ``execution_status`` is
                 terminal (Completed/Failed/TimedOut/Canceled) or
                 ``attempts`` is reached.
             interval: Seconds between polls when ``wait`` is True.
-            attempts: Maximum number of polls when ``wait`` is True.
+            attempts: Maximum number of polls when ``wait`` is True, at
+                least 1.
 
         Returns:
             The parsed :class:`SubmissionResult` (its ``execution_status``
@@ -1676,22 +1729,22 @@ class StatUploader(_StatUploaderBase):
 
         Raises:
             errors.Unauthorized: If the token is missing or rejected.
-            errors.Invalid: If no data space is set, or the service
-                returns a client error.
+            errors.Invalid: If ``request_id`` is None, no data space is
+                set, ``attempts`` is lower than 1 when waiting, or the
+                service returns a client error.
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
+        polls = self._polls(wait, attempts)
         request = self._status_request(request_id, dataspace)
-        result = SubmissionResult(success=False)
-        # One client for the polls: they share a connection
-        with self._client() as client:
-            for _ in range(attempts if wait else 1):
-                result = _submission_from_status(
-                    self._request(client, request).text
-                )
-                if not wait or result.execution_status in _TERMINAL:
-                    return result
+        for poll in range(polls):
+            if poll:
                 time.sleep(interval)
+            # A client per poll: the service may close a connection that
+            # is kept idle between two polls
+            result = _submission_from_status(self._send(request).text)
+            if result.execution_status in _TERMINAL:
+                break
         return result
 
 
@@ -1708,7 +1761,7 @@ class AsyncStatUploader(_StatUploaderBase):
     """
 
     def _client(self) -> httpx.AsyncClient:
-        """Return the client that sends the requests of a method call."""
+        """Return a new client to send requests with."""
         return httpx.AsyncClient(verify=self._ssl, follow_redirects=True)
 
     async def _request(
@@ -1841,21 +1894,16 @@ class AsyncStatUploader(_StatUploaderBase):
 
         See :meth:`StatUploader.submit`.
         """
-        # One client for both steps: they share a connection when the
-        # NSI and Transfer services are on the same host
-        async with self._client() as client:
-            request = self._structure_request(structures, structure_format)
-            response = await self._request(client, request)
-            self._accepted(_structure_result(response.text))
-            request = self._import_request(
-                dataset, dataspace, Format.DATA_SDMX_CSV_2_0_0
-            )
-            response = await self._request(client, request)
-            return _submission_from_import(response.text)
+        # Without a data space the data cannot be submitted: fail before
+        # the structures are
+        self._resolve_dataspace(dataspace)
+        result = await self.submit_structure(structures, structure_format)
+        self._accepted(result)
+        return await self.submit_data(dataset, dataspace=dataspace)
 
     async def submission_status(
         self,
-        request_id: str,
+        request_id: Optional[Union[int, str]],
         dataspace: Optional[str] = None,
         *,
         wait: bool = False,
@@ -1867,17 +1915,16 @@ class AsyncStatUploader(_StatUploaderBase):
         When ``wait`` is True, it waits between polls with
         ``asyncio.sleep``. See :meth:`StatUploader.submission_status`.
         """
+        polls = self._polls(wait, attempts)
         request = self._status_request(request_id, dataspace)
-        result = SubmissionResult(success=False)
-        # One client for the polls: they share a connection
-        async with self._client() as client:
-            for _ in range(attempts if wait else 1):
-                result = _submission_from_status(
-                    (await self._request(client, request)).text
-                )
-                if not wait or result.execution_status in _TERMINAL:
-                    return result
+        for poll in range(polls):
+            if poll:
                 await asyncio.sleep(interval)
+            # A client per poll: the service may close a connection that
+            # is kept idle between two polls
+            result = _submission_from_status((await self._send(request)).text)
+            if result.execution_status in _TERMINAL:
+                break
         return result
 
 
