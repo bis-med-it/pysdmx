@@ -1,6 +1,6 @@
 [project]
 name = "pysdmx"
-version = "1.22.0"
+version = "1.24.0"
 description = "Your opinionated Python SDMX library"
 license = { text = "Apache-2.0" }
 readme = "README.rst"
@@ -23,7 +23,7 @@ classifiers = [
     "Typing :: Typed"
 ]
 dependencies = [
-    "httpx[http2] (>=0.27.2)",
+    "httpx[http2] (>=0.26.0)",
     "msgspec>=0.20.0",
     "parsy>=2.1"
 ]
@@ -39,12 +39,8 @@ data = ["pandas>=2.1.4", "pyarrow>=14.0,<26.0"]
 dc = ["python-dateutil>=2.8.2"]
 vtl = ["vtlengine>=1.8.0,<2.0"]
 json = ["sdmxschemas>=1.1.0", "jsonschema>=4.10", "rfc3339-validator>=0.1.4"]
-xml = ["lxml>=6.1.0; sys_platform != 'emscripten'",
-    "lxml>=6.0.2; sys_platform == 'emscripten'",
-    "xmltodict>=0.13", "sdmxschemas>=1.1.0"]
-all = ["lxml>=6.1.0; sys_platform != 'emscripten'",
-    "lxml>=6.0.2; sys_platform == 'emscripten'",
-    "xmltodict>=0.13", "sdmxschemas>=1.1.0", "pandas>=2.1.4",
+xml = ["lxml>=5.2.1", "xmltodict>=0.13", "sdmxschemas>=1.1.0"]
+all = ["lxml>=5.2.1", "xmltodict>=0.13", "sdmxschemas>=1.1.0", "pandas>=2.1.4",
     "pyarrow>=14.0,<26.0", "python-dateutil>=2.8.2", "vtlengine>=1.8.0,<2.0",
     "jsonschema>=4.10", "rfc3339-validator>=0.1.4"]
 
@@ -72,7 +68,6 @@ types-python-dateutil = ">=2.9.0.20240316,<3.0"
 pyarrow-stubs = ">=14.0,<26.0"
 pandas-stubs = ">=2.2.3.241009,<4.0.0"
 types-jsonschema = ">=4.25.1.20251009,<5.0"
-types-rfc3339-validator = ">=0.1.0.20250322,<1.0"
 
 [tool.poetry.group.docs.dependencies]
 sphinx = [
@@ -117,6 +112,9 @@ lint.pydocstyle.convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["C901", "DTZ", "D100", "D103", "D104", "PERF", "S101", "S311"]
+
+[tool.ruff.per-file-target-version]
+".github/scripts/*" = "py312"  # Run on Ubuntu 24.04 and later
 
 [tool.mypy]
 files = "src"

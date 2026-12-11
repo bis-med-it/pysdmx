@@ -9,6 +9,7 @@ PATH_RULES = {
     "/tests/io/xml/sdmx31/writer/test_structures_writing.py": ("xml", True),
     "/tests/io/xml/sdmx30/reader/test_reader.py": ("xml", False),
     "/tests/io/xml/sdmx31/reader/test_reader.py": ("xml", False),
+    "/tests/io/xml/test_doc_validation.py": ("xml", True),
     # xml and data tests
     "/tests/io/xml/sdmx21/writer/test_data_writing.py": ("xml_data", True),
     "/tests/io/xml/sdmx30/writer/test_data_writing.py": ("xml_data", True),
@@ -61,6 +62,9 @@ PATH_RULES = {
 
 EXCLUDE_FROM_AUTOMARK = {
     "tests/io/test_input_processor.py::test_process_string_to_read_invalid_xml",
+    # Sends SDMX-ML, so it needs the xml extra, unlike the other FMR tests
+    "tests/api/fmr/maintenance/test_fmr_maintenance.py::"
+    "test_structure_maintenance_sdmx_ml",
 }
 
 

@@ -1,9 +1,19 @@
 import re
 from datetime import datetime
 from enum import Enum
-from typing import Any, Literal, Optional, Sequence, Union
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    Literal,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 from msgspec import Struct
+from msgspec.structs import force_setattr
 
 from pysdmx.errors import Invalid
 
@@ -252,6 +262,67 @@ class DataType(str, Enum):
         return f"{self.__class__.__name__}.{self._name_}"
 
 
+if TYPE_CHECKING:  # pragma: no cover
+    TimeFacet = Union[datetime, str]
+else:
+    # msgspec cannot decode a union of datetime and str, so the type is
+    # relaxed at runtime and the values are set in Facets.__post_init__.
+    TimeFacet = Any
+
+# The time facets held as datetimes, i.e. dates and date-times.
+_DATE_TIME = re.compile(
+    r"(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}:\d{2})(?:\.(\d+))?)?"
+    r"(Z|[+-]\d{2}:\d{2})?"
+)
+
+
+def _to_time_facet(value: str) -> Union[datetime, str]:
+    """Converts a time facet into a datetime, if possible.
+
+    Args:
+        value: The facet, as written in an SDMX message.
+
+    Returns:
+        A timezone-aware datetime if the value is a date or a date-time
+        (UTC is assumed when there is no timezone information), or the
+        value as it is otherwise (e.g. ``1950`` or ``2000-Q1``).
+    """
+    m = _DATE_TIME.fullmatch(value)
+    if m is None:
+        return value
+    date, time, fraction, offset = m.groups()
+    iso = f"{date}T{time or '00:00:00'}.{(fraction or '0')[:6]:0<6}"
+    iso += "+00:00" if offset in (None, "Z") else offset
+    try:
+        return datetime.fromisoformat(iso)
+    except ValueError:
+        return value
+
+
+# The types allowed for each facet, and how to describe them in an error.
+_INTEGER = (int, "an integer")
+_NUMBER = ((int, float), "a number")
+_STRING = (str, "a string")
+_TIME = ((datetime, str), "a datetime or a string")
+_BOOLEAN = (bool, "a boolean")
+_FACET_TYPES: Dict[str, Tuple[Any, str]] = {
+    "min_length": _INTEGER,
+    "max_length": _INTEGER,
+    "min_value": _NUMBER,
+    "max_value": _NUMBER,
+    "start_value": _NUMBER,
+    "end_value": _NUMBER,
+    "interval": _NUMBER,
+    "time_interval": _STRING,
+    "decimals": _INTEGER,
+    "pattern": _STRING,
+    "start_time": _TIME,
+    "end_time": _TIME,
+    "is_sequence": _BOOLEAN,
+    "is_multilingual": _BOOLEAN,
+}
+
+
 class Facets(Struct, frozen=True, omit_defaults=True, repr_omit_defaults=True):
     """Additional information about the expected values.
 
@@ -281,22 +352,51 @@ class Facets(Struct, frozen=True, omit_defaults=True, repr_omit_defaults=True):
     """The number of characters allowed after the decimal separator."""
     pattern: Optional[str] = None
     """A regular expression the value must match."""
-    start_time: Optional[datetime] = None
+    start_time: Optional[TimeFacet] = None
     """Indicates the starting point of a sequence.
 
-    When read from an SDMX message, a datetime without timezone
-    information is assumed to be expressed in UTC.
+    Any SDMX standard time period is allowed. A date or a date-time is
+    held as a ``datetime`` and any other period (e.g. ``1950`` or
+    ``2000-Q1``) as a string. A string that is a date or a date-time is
+    converted into a ``datetime``, assumed to be expressed in UTC if it
+    has no timezone information.
     """
-    end_time: Optional[datetime] = None
+    end_time: Optional[TimeFacet] = None
     """Indicates the ending point of a sequence.
 
-    When read from an SDMX message, a datetime without timezone
-    information is assumed to be expressed in UTC.
+    Any SDMX standard time period is allowed. A date or a date-time is
+    held as a ``datetime`` and any other period (e.g. ``1950`` or
+    ``2000-Q1``) as a string. A string that is a date or a date-time is
+    converted into a ``datetime``, assumed to be expressed in UTC if it
+    has no timezone information.
     """
     is_sequence: bool = False
     """Whether the values are intended to be ordered."""
     is_multilingual: bool = False
     """Whether the text can be in multiple languages."""
+
+    def __post_init__(self) -> None:
+        """Checks the facets and holds dates and date-times as datetimes.
+
+        Raises:
+            Invalid: If a facet does not have the expected type.
+        """
+        for facet, (types, expected) in _FACET_TYPES.items():
+            value = getattr(self, facet)
+            if value is None and types is not bool:
+                continue
+            # A boolean is an integer in Python, but not in SDMX.
+            if not isinstance(value, types) or (
+                isinstance(value, bool) and types is not bool
+            ):
+                raise Invalid(
+                    "Invalid facet",
+                    f"{facet} must be {expected}, not {type(value).__name__}.",
+                )
+        for facet in ("start_time", "end_time"):
+            value = getattr(self, facet)
+            if isinstance(value, str):
+                force_setattr(self, facet, _to_time_facet(value))
 
     def __str__(self) -> str:
         """Custom string representation without the class name."""

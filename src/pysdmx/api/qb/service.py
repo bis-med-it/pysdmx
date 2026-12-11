@@ -191,7 +191,6 @@ class RestService(_CoreRestService):
             verify=self._ssl_context, follow_redirects=True
         ) as client:
             try:
-                query = _add_query_slash(query)
                 query = _sanitize_query(query)
 
                 url = f"{self._api_endpoint}{query}"
@@ -210,7 +209,6 @@ class RestService(_CoreRestService):
             verify=self._ssl_context, follow_redirects=True
         ) as client:
             try:
-                query = _add_query_slash(query)
                 query = _sanitize_query(query)
                 url = f"{self._api_endpoint}{query}"
                 h = self._headers.copy()
@@ -353,7 +351,6 @@ class AsyncRestService(_CoreRestService):
             verify=self._ssl_context, follow_redirects=True
         ) as client:
             try:
-                query = _add_query_slash(query)
                 query = _sanitize_query(query)
                 url = f"{self._api_endpoint}{query}"
                 h = self._headers.copy()
@@ -371,7 +368,6 @@ class AsyncRestService(_CoreRestService):
             verify=self._ssl_context, follow_redirects=True
         ) as client:
             try:
-                query = _add_query_slash(query)
                 query = _sanitize_query(query)
                 url = f"{self._api_endpoint}{query}"
                 h = self._headers.copy()
@@ -445,7 +441,6 @@ def _sanitize_query(query: str) -> str:
         .replace(":", "%3A")
         .replace("+", "%2B")
         .replace("*", "%2A")
-        .replace(",", "%2C")
     )
 
 

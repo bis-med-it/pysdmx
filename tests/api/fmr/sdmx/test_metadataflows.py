@@ -16,7 +16,7 @@ def async_fmr() -> AsyncRegistryClient:
 
 @pytest.fixture
 def query(fmr: RegistryClient) -> str:
-    res = "/structure/metadataflow/"
+    res = "/structure/metadataflow"
     return f"{fmr.api_endpoint}{res}"
 
 
