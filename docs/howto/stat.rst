@@ -188,6 +188,61 @@ time (``submit_data`` uploads it without complaint). The SDMX *action*
 2.0 ``ACTION`` column, or the SDMX-ML dataset action), not as a request
 parameter.
 
+:class:`pysdmx.api.stat.AsyncStatUploader` takes the same arguments and
+has the same methods, as coroutines: it keeps the event loop free while it
+waits for the services, so that several submissions can be awaited
+together:
+
+.. code-block:: python
+
+    import asyncio
+
+    from pysdmx.api.stat import AsyncStatUploader
+    from pysdmx.errors import PysdmxError
+
+    async def upload(datasets, token):
+        uploader = AsyncStatUploader(
+            nsi_endpoint="https://my.stat/nsi",
+            transfer_endpoint="https://my.stat/transfer/3",
+            dataspace="<data-space>",
+            token=token,
+        )
+
+        async def submit(dataset):
+            ack = await uploader.submit_data(dataset)
+            # Only an acknowledgement with a request id can be polled
+            if ack.request_id is None:
+                return ack, None
+            try:
+                status = await uploader.submission_status(
+                    ack.request_id, wait=True
+                )
+            except PysdmxError as error:
+                # The import may go on: its request id is in ack
+                status = error
+            return ack, status
+
+        # One entry per dataset, in the order given: its acknowledgement
+        # and its status when the polling ended (or the error raised by
+        # the polling), or the error raised when submitting it
+        return await asyncio.gather(
+            *(submit(ds) for ds in datasets), return_exceptions=True
+        )
+
+    # get_token() is synchronous: obtain the token before the event loop
+    token = auth.get_token()
+    results = asyncio.run(upload([dataset_a, dataset_b], token))
+
+``return_exceptions=True`` keeps the outcome of every dataset: without
+it, ``asyncio.gather`` raises the first error and the results of the
+other submissions, which .Stat still processes, are lost. The polling
+ends after ``attempts`` polls (20 by default, 3 seconds apart) even if
+the import is still running: check ``execution_status`` before reading
+``outcome``, or pass a larger ``attempts``. ``get_token()``
+blocks until the token is issued (the device flow waits for the sign-in),
+so it is called before the event loop starts; in a loop that is already
+running, use ``await asyncio.to_thread(auth.get_token)``.
+
 .. note::
     :mod:`pysdmx.api.stat.authentication` offers one class per OAuth2
     flow, each taking the realm (authority) URL and exposing
