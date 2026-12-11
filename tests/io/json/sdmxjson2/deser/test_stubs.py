@@ -1,3 +1,4 @@
+import msgspec
 import pytest
 
 from pysdmx.io.json.sdmxjson2.messages.agency import JsonAgencyScheme
@@ -19,9 +20,7 @@ from pysdmx.io.json.sdmxjson2.messages.consumer import (
 from pysdmx.io.json.sdmxjson2.messages.core import JsonLink
 from pysdmx.io.json.sdmxjson2.messages.dataflow import JsonDataflow
 from pysdmx.io.json.sdmxjson2.messages.dsd import (
-    JsonComponents,
     JsonDataStructure,
-    JsonDimensions,
 )
 from pysdmx.io.json.sdmxjson2.messages.map import (
     JsonRepresentationMap,
@@ -32,7 +31,6 @@ from pysdmx.io.json.sdmxjson2.messages.mpa import (
     JsonMetadataProvisionAgreement,
 )
 from pysdmx.io.json.sdmxjson2.messages.msd import (
-    JsonMetadataComponents,
     JsonMetadataStructure,
 )
 from pysdmx.io.json.sdmxjson2.messages.pa import JsonProvisionAgreement
@@ -41,6 +39,7 @@ from pysdmx.io.json.sdmxjson2.messages.provider import (
     JsonMetadataProviderScheme,
 )
 from pysdmx.io.json.sdmxjson2.messages.report import JsonMetadataReport
+from pysdmx.io.json.sdmxjson2.messages.structure import JsonStructureMessage
 from pysdmx.io.json.sdmxjson2.messages.vtl import (
     JsonCustomTypeScheme,
     JsonNamePersonalisationScheme,
@@ -133,7 +132,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonDataStructure,
             ((), (), (), ()),
-            {"dataStructureComponents": JsonComponents(JsonDimensions())},
+            {},
             "STUB",
             "Stub artefact",
             id="data-structure",
@@ -173,7 +172,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonMetadataStructure,
             ((), (), ()),
-            {"metadataStructureComponents": JsonMetadataComponents()},
+            {},
             "STUB",
             "Stub artefact",
             id="metadata-structure",
@@ -213,7 +212,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonCustomTypeScheme,
             (),
-            {"vtlVersion": "1.0"},
+            {},
             "STUB",
             "Stub artefact",
             id="custom-type-scheme",
@@ -221,7 +220,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonNamePersonalisationScheme,
             (),
-            {"vtlVersion": "1.0"},
+            {},
             "STUB",
             "Stub artefact",
             id="name-personalisation-scheme",
@@ -229,7 +228,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonRulesetScheme,
             (),
-            {"vtlVersion": "1.0"},
+            {},
             "STUB",
             "Stub artefact",
             id="ruleset-scheme",
@@ -245,7 +244,7 @@ _STUB_URL = "https://example.test/structure/TEST/STUB/1.0"
         pytest.param(
             JsonUserDefinedOperatorScheme,
             (),
-            {"vtlVersion": "1.0"},
+            {},
             "STUB",
             "Stub artefact",
             id="user-defined-operator-scheme",
@@ -285,3 +284,37 @@ def test_stub(
     assert artefact.version == "1.0"
     assert artefact.is_external_reference is True
     assert artefact.structure_url == _STUB_URL
+
+
+@pytest.fixture
+def psa_body():
+    with open(
+        "tests/io/json/sdmxjson2/deser/samples/orgs/providers_agreements.json",
+        "rb",
+    ) as f:
+        return f.read()
+
+
+@pytest.fixture
+def mpsa_body():
+    with open(
+        "tests/io/json/sdmxjson2/deser/samples/orgs/metadata_providers_agreements.json",
+        "rb",
+    ) as f:
+        return f.read()
+
+
+def test_providers_agreements(psa_body):
+    res = msgspec.json.Decoder(JsonStructureMessage).decode(psa_body)
+    msg = res.to_model()
+
+    assert len(msg.get_data_provider_schemes()) == 1
+    assert len(msg.get_provision_agreements()) == 1
+
+
+def test_metadata_providers_agreements(mpsa_body):
+    res = msgspec.json.Decoder(JsonStructureMessage).decode(mpsa_body)
+    msg = res.to_model()
+
+    assert len(msg.get_metadata_provider_schemes()) == 1
+    assert len(msg.get_metadata_provision_agreements()) == 1

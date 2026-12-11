@@ -52,7 +52,11 @@ class JsonMetadataAttribute(Struct, frozen=True, omit_defaults=True):
     ) -> MetadataComponent:
         """Returns a metadata component."""
         m = _find_concept(cs, self.conceptIdentity) if cs else None
-        c = m.to_model(cls) if m else parse_item_urn(self.conceptIdentity)
+        c = (
+            m.to_model(cls, self.conceptIdentity)
+            if m
+            else parse_item_urn(self.conceptIdentity)
+        )
         dt, facets, codes, _ = _get_representation(
             self.id, self.localRepresentation, cls, {}
         )
@@ -176,10 +180,14 @@ class JsonMetadataStructure(MaintainableType, frozen=True, omit_defaults=True):
         vls: Sequence[JsonValuelist],
     ) -> MetadataStructure:
         """Map to pysdmx model class."""
-        c = self.metadataStructureComponents.to_model(  # type: ignore[union-attr]
-            cs,
-            cls,
-            vls,
+        c = (
+            self.metadataStructureComponents.to_model(
+                cs,
+                cls,
+                vls,
+            )
+            if self.metadataStructureComponents
+            else ()
         )
         return MetadataStructure(
             id=self.id,

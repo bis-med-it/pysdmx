@@ -29,7 +29,6 @@ from pysdmx.api.qb.schema import SchemaFormat
 from pysdmx.api.qb.service import (
     AsyncRestService,
     RestService,
-    _add_query_slash,
     _sanitize_query,
 )
 from pysdmx.api.qb.structure import StructureFormat
@@ -112,20 +111,29 @@ class _WaitWarnings(_Wait):
     """Warns, while a block runs, that the service is taking long to answer.
 
     The block is blocked itself, so the warnings are emitted from a thread.
+    Where threads cannot be started, as in Pyodide, the block runs without
+    the warnings.
     """
 
     def __init__(self, url: str, timeout: Optional[float]) -> None:
         super().__init__(url, timeout)
         self.__done = threading.Event()
         self.__thread = threading.Thread(target=self.__warn, daemon=True)
+        self.__started = False
 
     def __enter__(self) -> "_WaitWarnings":
-        self.__thread.start()
+        try:
+            self.__thread.start()
+            self.__started = True
+        except RuntimeError:
+            # The platform has no threads: the wait is not warned about
+            pass
         return self
 
     def __exit__(self, *args: object) -> None:
         self.__done.set()
-        self.__thread.join()
+        if self.__started:
+            self.__thread.join()
 
     def __warn(self) -> None:
         wait = _WARN_AFTER
@@ -253,7 +261,7 @@ def _body_text(response: httpx.Response) -> str:
 
 def _url(endpoint: str, query: str) -> str:
     """Returns the URL of a query, as the REST services build it."""
-    return f"{endpoint}{_sanitize_query(_add_query_slash(query))}"
+    return f"{endpoint}{_sanitize_query(query)}"
 
 
 class _Extraction:
@@ -426,7 +434,8 @@ class LenientRestService(RestService):
 
         If the service has not started to send the data after 60 seconds, a
         ``UserWarning`` is emitted, and another one every 10 seconds while
-        it keeps waiting.
+        it keeps waiting. The warnings are emitted from a thread: where
+        threads cannot be started, as in Pyodide, there are none.
         """
         url = _url(self._api_endpoint, query.get_url(self._api_version, True))
         headers = {**self._headers, "Accept": self._data_format.value}
@@ -461,7 +470,9 @@ class LenientRestService(RestService):
 
         If the service has not started to send the message after 60
         seconds, a ``UserWarning`` is emitted, and another one every 10
-        seconds while it keeps waiting.
+        seconds while it keeps waiting. The warnings are emitted from a
+        thread: where threads cannot be started, as in Pyodide, there are
+        none.
 
         Args:
             url: The URL of the message.
