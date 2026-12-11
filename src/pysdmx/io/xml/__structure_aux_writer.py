@@ -643,6 +643,14 @@ def __write_components(  # noqa: C901
         else:
             components[MEASURE].append(comp)
 
+    if references_30 and all(d.id == "TIME_PERIOD" for d in components[DIM]):
+        raise Invalid(
+            title="Request cannot be fulfilled",
+            description="SDMX-ML 3.0 and 3.1 data structures need a "
+            "dimension besides the time dimension. "
+            f"Check the {dsd.short_urn}.",
+        )
+
     if not references_30 and len(components[MEASURE]) > 1:
         raise Invalid(
             title="Request cannot be fulfilled",
