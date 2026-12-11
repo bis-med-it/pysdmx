@@ -1,5 +1,6 @@
 """Parsers for reading metadata."""
 
+import re
 from collections import defaultdict
 from contextlib import suppress
 from datetime import datetime
@@ -468,12 +469,16 @@ def _parse_facet(facet: str, value: str) -> Any:
             return float(value)
     return value
 
+# An xs:date, i.e. a date with an optional timezone.
+XS_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})(?:Z|[+-]\d{2}:\d{2})?")
+
 
 def _parse_datetime(value: str) -> datetime:
     """Parses an SDMX-ML datetime into a timezone-aware datetime.
 
-    Datetimes without timezone information are assumed to be expressed
-    in UTC.
+    Dates (``xs:date``) are read as midnight UTC, ignoring their
+    timezone, if any. Datetimes without timezone information are
+    assumed to be expressed in UTC.
 
     Args:
         value: The datetime to be parsed.
@@ -481,6 +486,9 @@ def _parse_datetime(value: str) -> datetime:
     Returns:
         A timezone-aware datetime.
     """
+    date = XS_DATE.fullmatch(value)
+    if date:
+        value = date[1]
     return ensure_tz_aware(
         datetime.fromisoformat(value.replace("Z", "+00:00"))
     )
