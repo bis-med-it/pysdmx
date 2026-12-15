@@ -26,7 +26,7 @@ def schema_query(fmr):
     agency = "BIS.CBS"
     id = "CBS"
     version = "1.0"
-    return f"{fmr.api_endpoint}{res}{agency}/{id}/{version}/"
+    return f"{fmr.api_endpoint}{res}{agency}/{id}/{version}"
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ def schema_query_no_version(fmr):
     res = "/schema/dataflow/"
     agency = "BIS.CBS"
     id = "CBS"
-    return f"{fmr.api_endpoint}{res}{agency}/{id}/"
+    return f"{fmr.api_endpoint}{res}{agency}/{id}"
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def schema_query_plus_version(fmr):
     agency = "BIS.CBS"
     id = "CBS"
     version = "%2B"
-    return f"{fmr.api_endpoint}{res}{agency}/{id}/{version}/"
+    return f"{fmr.api_endpoint}{res}{agency}/{id}/{version}"
 
 
 @pytest.fixture

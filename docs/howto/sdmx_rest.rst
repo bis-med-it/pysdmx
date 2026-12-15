@@ -78,7 +78,8 @@ services check every 10 seconds, until it is available, to return its data.
 The ``extraction_timeout`` argument sets the seconds to wait for it (600 by
 default). As for any long wait, a ``UserWarning`` is emitted if the data
 have not started to arrive after 60 seconds, and another one every 10
-seconds afterwards.
+seconds afterwards. The ``LenientRestService`` emits them from a thread:
+where threads cannot be started, as in Pyodide, it waits without them.
 
 .. code-block:: python
 

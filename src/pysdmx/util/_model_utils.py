@@ -1,3 +1,5 @@
+from msgspec.structs import replace
+
 from pysdmx.errors import Invalid, NotFound
 from pysdmx.model import Concept, Reference
 from pysdmx.model.dataflow import (
@@ -46,28 +48,14 @@ def _resolve_dsd(
         ) from None
 
 
-def _build_schema(
-    context: str,
-    dataset_ref: Reference,
-    dsd: DataStructureDefinition,
-) -> Schema:
-    """Build a Schema from a resolved DSD.
+def _with_dsd(schema: Schema, dsd: DataStructureDefinition) -> Schema:
+    """Returns the schema, with the URN of its DSD first in its artefacts.
 
-    Its artefacts start with the URN of the DSD, as those of the FMR.
+    As in the schemas of the FMR, so that the DSD of the schema of a
+    Dataflow or a Provision Agreement is known.
     """
-    schema = dsd.to_schema()
-    return Schema(
-        context=context,  # type: ignore[arg-type]
-        id=dataset_ref.id,
-        version=dataset_ref.version,
-        agency=dataset_ref.agency,
-        groups=dsd.groups,
-        components=dsd.components,
-        artefacts=[
-            f"urn:sdmx:org.sdmx.infomodel.datastructure.{schema.short_urn}",
-            *schema.artefacts,
-        ],
-    )
+    urn = f"urn:sdmx:org.sdmx.infomodel.datastructure.{dsd.short_urn}"
+    return replace(schema, artefacts=[urn, *schema.artefacts])
 
 
 def schema_generator(
@@ -92,7 +80,7 @@ def schema_generator(
                 f"Missing Dataflow {dataset_ref} in structures message.",
             ) from None
         dsd = _resolve_dsd(dataflow, message, dataset_ref, "Dataflow")
-        return _build_schema(context, dataset_ref, dsd)
+        return _with_dsd(replace(dataflow, structure=dsd).to_schema(), dsd)
     elif context == "provisionagreement":
         try:
             prov_agree = message.get_provision_agreement(
@@ -118,7 +106,8 @@ def schema_generator(
         dsd = _resolve_dsd(
             dataflow, message, dataset_ref, "Provision Agreement"
         )
-        return _build_schema(context, dataset_ref, dsd)
+        schema = prov_agree.to_schema(replace(dataflow, structure=dsd))
+        return _with_dsd(schema, dsd)
     else:
         raise Invalid(
             f"Unknown context: {context}",
