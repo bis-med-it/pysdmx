@@ -260,7 +260,7 @@ class Hierarchy(
 
     codes: Sequence[HierarchicalCode] = ()
     operator: Optional[str] = None
-    is_partial: bool = True
+    is_partial: bool = False
     has_formal_levels: bool = False
     level: Optional[LevelType] = None
 
