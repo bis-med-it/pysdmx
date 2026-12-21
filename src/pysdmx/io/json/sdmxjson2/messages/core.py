@@ -1,12 +1,20 @@
 """Collection of SDMX-JSON schemas for common artefacts."""
 
 from datetime import datetime
-from typing import Literal, Optional, Sequence, Union
+from typing import (
+    Dict,
+    Literal,
+    Mapping,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 import msgspec
 
-from pysdmx.errors import NotFound
 from pysdmx.model import (
+    Agency,
     Annotation,
     ArrayBoundaries,
     Codelist,
@@ -16,7 +24,32 @@ from pysdmx.model import (
     Organisation,
 )
 from pysdmx.model.message import Header
-from pysdmx.util import ensure_tz_aware, find_by_urn
+from pysdmx.util import ensure_tz_aware, parse_urn
+
+CodelistIndex = Mapping[Tuple[str, str, str], Codelist]
+"""Codelists and value lists, by agency, id and version."""
+
+
+def index_codelists(codelists: Sequence[Codelist]) -> CodelistIndex:
+    """Indexes codelists and value lists.
+
+    The index allows finding the enumeration of a concept or of a
+    component without going through all the codelists of the
+    message.
+
+    Args:
+        codelists: The codelists and value lists to index. Should
+            two of them have the same agency, id and version, the
+            first one is kept.
+
+    Returns:
+        The codelists and value lists, by agency, id and version.
+    """
+    index: Dict[Tuple[str, str, str], Codelist] = {}
+    for cl in codelists:
+        agency = cl.agency.id if isinstance(cl.agency, Agency) else cl.agency
+        index.setdefault((agency, cl.id, cl.version), cl)
+    return index
 
 
 def tuple_contacts(contacts: Sequence[Contact]) -> Sequence[Contact]:
@@ -288,21 +321,22 @@ class JsonRepresentation(msgspec.Struct, frozen=True, omit_defaults=True):
 
     def to_enumeration(
         self,
-        codelists: Sequence[Codelist],
+        codelists: CodelistIndex,
         valid: Sequence[str],
     ) -> Optional[Codelist]:
         """Returns the list of codes allowed for this component."""
         if self.enumeration:
-            try:
-                a = find_by_urn(codelists, self.enumeration)
-                codes = [c for c in a.codes if not valid or c.id in valid]
+            r = parse_urn(self.enumeration)
+            a = codelists.get((r.agency, r.id, r.version))
+            # A missing codelist is OK. In case of schema queries, if a
+            # component has both a local and a core representations, only
+            # the relevant one (i.e. the local one) will be included in
+            # the schema.
+            if a is not None and valid:
+                codes = [c for c in a.codes if c.id in valid]
                 return msgspec.structs.replace(a, items=tuple(codes))
-            except NotFound:
-                # This is OK. In case of schema queries, if a component
-                # has both a local and a core representations, only the
-                # relevant one (i.e. the local one) will be included in
-                # the schema.
-                return None
+            # Without a constraint, the codelist is shared, not copied.
+            return a
         return None
 
     def to_array_def(self) -> Optional[ArrayBoundaries]:

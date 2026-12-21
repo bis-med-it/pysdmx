@@ -6,7 +6,10 @@ from msgspec import Struct
 
 from pysdmx import errors
 from pysdmx.io.json.sdmxjson2.messages.code import JsonCodelist, JsonValuelist
-from pysdmx.io.json.sdmxjson2.messages.concept import JsonConceptScheme
+from pysdmx.io.json.sdmxjson2.messages.concept import (
+    ConceptResolver,
+    JsonConceptScheme,
+)
 from pysdmx.io.json.sdmxjson2.messages.constraint import (
     JsonAvailabilityConstraint,
     JsonDataConstraint,
@@ -16,6 +19,7 @@ from pysdmx.io.json.sdmxjson2.messages.core import (
     MaintainableType,
     _self_link,
     _self_link_href,
+    index_codelists,
 )
 from pysdmx.io.json.sdmxjson2.messages.dsd import JsonDataStructure
 from pysdmx.io.json.sdmxjson2.messages.provider import JsonDataProviderScheme
@@ -96,10 +100,7 @@ class JsonDataflow(MaintainableType, frozen=True, omit_defaults=True):
 
     def to_model(
         self,
-        dsds: Sequence[JsonDataStructure] = (),
-        concepts: Sequence[JsonConceptScheme] = (),
-        valuelists: Sequence[JsonValuelist] = (),
-        codelists: Sequence[JsonCodelist] = (),
+        dsds: Sequence[DataStructureDefinition] = (),
         constraints: Sequence[JsonDataConstraint] = (),
         availability_constraints: Sequence[JsonAvailabilityConstraint] = (),
     ) -> Dataflow:
@@ -115,7 +116,7 @@ class JsonDataflow(MaintainableType, frozen=True, omit_defaults=True):
                 and d.version == ref.version
             ]
             if len(m) == 1:
-                dsd = m[0].to_model(concepts, codelists, valuelists, ())
+                dsd = m[0]
         dsd = dsd if dsd is not None else self.structure
         obs_count, series_count = _extract_metrics(
             self, constraints, availability_constraints
@@ -256,12 +257,17 @@ class JsonDataflows(Struct, frozen=True, omit_defaults=True):
 
     def to_generic_model(self) -> Sequence[Dataflow]:
         """Returns the requested dataflows."""
+        enums = index_codelists(
+            [
+                *[cl.to_model() for cl in self.codelists],
+                *[vl.to_model() for vl in self.valuelists],
+            ]
+        )
+        concepts = ConceptResolver(self.conceptSchemes, enums)
+        dsds = [i.to_model(concepts, enums, ()) for i in self.dataStructures]
         return [
             df.to_model(
-                self.dataStructures,
-                self.conceptSchemes,
-                self.valuelists,
-                self.codelists,
+                dsds,
                 self.dataConstraints,
                 self.availabilityConstraints,
             )
