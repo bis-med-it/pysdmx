@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import json
 import re
@@ -16,6 +17,7 @@ from typing import (
     Iterable,
     Literal,
     Mapping,
+    NamedTuple,
     NoReturn,
     Optional,
     Sequence,
@@ -214,6 +216,9 @@ def _submission_from_status(text: str) -> SubmissionResult:
         return SubmissionResult(success=False, message=text.strip())
     lower = {k.lower(): v for k, v in payload.items()}
     outcome = lower.get("outcome")
+    # Transfer answers "None" while the request has no outcome yet
+    if outcome == "None":
+        outcome = None
     logs = tuple(
         str(e.get("message") or e) if isinstance(e, dict) else str(e)
         for e in (lower.get("logs") or [])
@@ -994,39 +999,33 @@ class AsyncStatConnector(AsyncRegistryClient):
         return await self._one(query, Dataflow)
 
 
-@experimental
-class StatUploader:
-    """Submit structures and data to a .Stat Suite service.
+# The execution statuses of a finished data submission
+_TERMINAL = frozenset({"Completed", "Failed", "TimedOut", "Canceled"})
 
-    .Stat Suite splits submission across two services. Structural
-    metadata goes to the **NSI web service**
-    (``POST {nsi}/rest/structure``, SDMX-ML 2.1). Data goes to the
-    **Transfer service** as a ``multipart/form-data`` upload
-    (``POST {transfer}/import/sdmxFile``, file field ``file``) scoped to
-    a **data space**; it is asynchronous and returns a transaction id
-    polled via ``POST {transfer}/status/request``. Both services require
-    an OAuth2 / Keycloak bearer token. Payloads are built with pysdmx's
-    :func:`pysdmx.io.write_sdmx`.
 
-    The SDMX action (Append/Replace/Merge/Delete) is carried inside the
-    submitted file (the SDMX-CSV 2.0 ``ACTION`` column, or the SDMX-ML
-    dataset action), not as a request parameter. A dataflow's structure
-    must exist before its data is loaded, so use :meth:`submit`
-    (structure first, then data) for a new dataflow.
+class _Request(NamedTuple):
+    """A request to a .Stat Suite service.
 
-    This class is standalone (it does not inherit
-    :class:`pysdmx.api.dc.rest.SdmxConnector`): submission needs
-    authenticated ``POST`` requests, whereas the connector's
-    ``RestService`` only performs ``GET`` requests.
-
-    It is the .Stat counterpart of the FMR's
-    ``RegistryMaintenanceClient`` but is **not interchangeable** with it.
-    That client targets the FMR and takes the SDMX ``StructureAction`` as
-    a request parameter, returning ``None`` (raising on failure); this
-    one carries the action inside the file, submits data asynchronously
-    through the Transfer service, and returns result objects. Roughly,
-    :meth:`submit_structure` corresponds to ``put_structures``.
+    It has one body style: a raw ``content`` body (with ``content_type``),
+    or form ``data`` optionally combined with multipart ``files`` (the
+    client sets the content type itself, with the multipart boundary).
     """
+
+    method: str
+    url: str
+    content: Optional[str] = None
+    content_type: Optional[str] = None
+    data: Optional[Mapping[str, str]] = None
+    files: Optional[Mapping[str, Any]] = None
+
+    @property
+    def headers(self) -> dict[str, str]:
+        """The headers of the request."""
+        return {"Content-Type": self.content_type} if self.content_type else {}
+
+
+class _StatUploaderBase:
+    """The requests and responses of the .Stat Suite uploaders."""
 
     def __init__(
         self,
@@ -1082,42 +1081,11 @@ class StatUploader:
             )
         return space
 
-    def _send(
-        self,
-        method: str,
-        url: str,
-        *,
-        content: Optional[str] = None,
-        content_type: Optional[str] = None,
-        data: Optional[Mapping[str, str]] = None,
-        files: Optional[Mapping[str, Any]] = None,
-    ) -> httpx.Response:
-        """Send an authenticated request; return the response.
-
-        Each call uses one body style: a raw ``content`` body (with
-        ``content_type``), or form ``data`` optionally combined with
-        multipart ``files`` (the client sets the content type itself).
-
-        Args:
-            method: The HTTP method (``POST`` or ``GET``).
-            url: The absolute request URL.
-            content: An optional raw request body.
-            content_type: The ``Content-Type`` for a raw ``content``
-                body. Omit for form/multipart requests so the client can
-                set it (with the multipart boundary).
-            data: Optional form fields (URL-encoded, or multipart when
-                combined with ``files``).
-            files: Optional multipart file parts.
-
-        Returns:
-            The successful HTTP response.
+    def _auth(self) -> BearerAuth:
+        """Return the bearer authentication of the requests.
 
         Raises:
-            errors.Unauthorized: If no token was configured, or the
-                service rejected it (HTTP 401/403).
-            errors.Invalid: If the service returned another client error.
-            errors.InternalError: If the service returned a server error.
-            errors.Unavailable: If the service could not be reached.
+            errors.Unauthorized: If no token was configured.
         """
         if self._token is None:
             raise errors.Unauthorized(
@@ -1126,33 +1094,298 @@ class StatUploader:
                 "operations. Pass token=..., e.g. obtained from a flow "
                 "in pysdmx.api.stat.authentication.",
             )
-        headers = {"Content-Type": content_type} if content_type else {}
-        try:
-            with httpx.Client(
-                verify=self._ssl, follow_redirects=True
-            ) as client:
-                r = client.request(
-                    method,
-                    url,
-                    content=content,
-                    data=data,
-                    files=files,
-                    headers=headers,
-                    auth=BearerAuth(self._token),
-                    timeout=self._timeout,
+        return BearerAuth(self._token)
+
+    @staticmethod
+    def _checked(response: httpx.Response, url: str) -> httpx.Response:
+        """Return the response if it is successful.
+
+        Raises:
+            errors.Unauthorized: If the service rejected the token (HTTP
+                401/403).
+            httpx.HTTPStatusError: If the service returned another error.
+        """
+        if response.status_code in (401, 403):
+            raise errors.Unauthorized(
+                "Unauthorized",
+                f"The service rejected the token ({response.status_code}): "
+                "it is missing/expired, or lacks permission for the "
+                "submitted content or agency (.Stat uses 401 for "
+                f"content authorization too). Request: `{url}`.",
+            )
+        response.raise_for_status()
+        return response
+
+    def _structure_request(
+        self,
+        structures: Union[MaintainableArtefact, Sequence[Any]],
+        structure_format: Format,
+    ) -> _Request:
+        """Return the request submitting structures to the NSI."""
+        return _Request(
+            "POST",
+            f"{self._nsi}/rest/structure",
+            content=write_sdmx(structures, structure_format),
+            content_type=structure_format.value,
+        )
+
+    @staticmethod
+    def _datasets(
+        dataset: Union[Dataset, Sequence[Dataset]],
+    ) -> list[Dataset]:
+        """Return the dataset(s) of a call as a list.
+
+        Raises:
+            errors.Invalid: If it is an empty sequence.
+        """
+        datasets = [dataset] if isinstance(dataset, Dataset) else list(dataset)
+        if not datasets:
+            raise errors.Invalid(
+                "Missing dataset",
+                "At least one dataset is required; got an empty sequence.",
+            )
+        return datasets
+
+    def _import_request(
+        self,
+        dataset: Union[Dataset, Sequence[Dataset]],
+        dataspace: Optional[str],
+        data_format: Format,
+    ) -> _Request:
+        """Return the request uploading dataset(s) to the Transfer service.
+
+        Raises:
+            errors.Invalid: If there is no dataset, or no data space.
+        """
+        self._datasets(dataset)
+        space = self._resolve_dataspace(dataspace)
+        body = write_sdmx(dataset, data_format) or ""
+        # The Transfer file part must declare a plain content-type from
+        # the service's whitelist (it auto-detects the SDMX format from
+        # the bytes); the SDMX media types are rejected there.
+        if "csv" in data_format.value:
+            filename, file_ct = "data.csv", "text/csv"
+        else:
+            filename, file_ct = "data.xml", "text/xml"
+        return _Request(
+            "POST",
+            f"{self._transfer}/import/sdmxFile",
+            data={"dataspace": space},
+            files={"file": (filename, body, file_ct)},
+        )
+
+    def _delete_data_request(
+        self,
+        dataset: Union[Dataset, Sequence[Dataset]],
+        dataspace: Optional[str],
+    ) -> _Request:
+        """Return the request deleting the observations of dataset(s)."""
+        marked = [
+            structs.replace(d, action=ActionType.Delete)
+            for d in self._datasets(dataset)
+        ]
+        # Delete always uses SDMX-CSV 2.0 (the per-row ACTION column).
+        return self._import_request(
+            marked if len(marked) > 1 else marked[0],
+            dataspace,
+            Format.DATA_SDMX_CSV_2_0_0,
+        )
+
+    def _deletion_requests(
+        self,
+        artefacts: Union[
+            MaintainableArtefact,
+            Reference,
+            str,
+            Iterable[Union[MaintainableArtefact, Reference, str]],
+        ],
+    ) -> list[_Request]:
+        """Return the requests deleting artefacts, dependents first.
+
+        Raises:
+            errors.Invalid: If a reference is not the URN of a
+                maintainable artefact.
+        """
+        items = (
+            [artefacts]
+            if isinstance(artefacts, (str, MaintainableArtefact, Reference))
+            else list(artefacts)
+        )
+        refs = []
+        for item in items:
+            urn = (
+                item.short_urn
+                if isinstance(item, MaintainableArtefact)
+                else str(item)
+            )
+            refs.append(
+                _maintainable_ref(
+                    urn, "Invalid artefact reference", "Dataflow=MD:DF(1.0)"
                 )
-                if r.status_code in (401, 403):
-                    raise errors.Unauthorized(
-                        "Unauthorized",
-                        f"The service rejected the token ({r.status_code}): "
-                        "it is missing/expired, or lacks permission for the "
-                        "submitted content or agency (.Stat uses 401 for "
-                        f"content authorization too). Request: `{url}`.",
-                    )
-                r.raise_for_status()
-                return r
+            )
+        return [
+            _Request(
+                "DELETE",
+                f"{self._nsi}/rest/{ref.sdmx_type.lower()}"
+                f"/{ref.agency}/{ref.id}/{ref.version}",
+            )
+            for ref in sorted(refs, key=_deletion_rank)
+        ]
+
+    def _cleanup_request(
+        self,
+        dsd: Union[str, DataStructureDefinition],
+        dataspace: Optional[str],
+        cleanup_msd_only: bool,
+    ) -> _Request:
+        """Return the request clearing a DSD's data-side objects.
+
+        Raises:
+            errors.Invalid: If ``dsd`` is not a valid reference, or no
+                data space is set.
+        """
+        space = self._resolve_dataspace(dataspace)
+        urn = dsd if isinstance(dsd, str) else dsd.short_urn
+        ref = _maintainable_ref(
+            urn,
+            "Invalid data structure reference",
+            "DataStructure=MD:DSD(1.0)",
+        )
+        # /cleanup/dsd takes a multipart form with the data space and the
+        # DSD in agency:id(version) form.
+        fields: dict[str, Any] = {
+            "dataspace": (None, space),
+            "dsd": (None, f"{ref.agency}:{ref.id}({ref.version})"),
+        }
+        if cleanup_msd_only:
+            fields["cleanupMsdOnly"] = (None, "true")
+        return _Request(
+            "DELETE", f"{self._transfer}/cleanup/dsd", files=fields
+        )
+
+    def _status_request(
+        self,
+        request_id: Optional[Union[int, str]],
+        dataspace: Optional[str],
+    ) -> _Request:
+        """Return the request polling the status of a data submission.
+
+        Raises:
+            errors.Invalid: If there is no request id, or no data space.
+        """
+        if request_id is None:
+            raise errors.Invalid(
+                "Missing request id",
+                "The status of a submission is polled with its request "
+                "id; got None (the service acknowledged the submission "
+                "without one).",
+            )
+        space = self._resolve_dataspace(dataspace)
+        return _Request(
+            "POST",
+            f"{self._transfer}/status/request",
+            data={"dataspace": space, "id": str(request_id)},
+        )
+
+    @staticmethod
+    def _polls(wait: bool, attempts: int) -> int:
+        """Return how many times the status of a submission is polled.
+
+        Raises:
+            errors.Invalid: If ``wait`` is set and ``attempts`` is lower
+                than 1.
+        """
+        if not wait:
+            return 1
+        if attempts < 1:
+            raise errors.Invalid(
+                "Invalid attempts",
+                "The status is polled at least once when waiting; got "
+                f"attempts={attempts}.",
+            )
+        return attempts
+
+    @staticmethod
+    def _accepted(result: StructureSubmissionResult) -> None:
+        """Raise if the structure of a submission was not accepted."""
+        if not result.success:
+            raise errors.Invalid(
+                "Structure submission failed",
+                "The structure was not accepted, so the data was not "
+                f"submitted: {'; '.join(result.messages)}",
+            )
+
+
+@experimental
+class StatUploader(_StatUploaderBase):
+    """Submit structures and data to a .Stat Suite service.
+
+    .Stat Suite splits submission across two services. Structural
+    metadata goes to the **NSI web service**
+    (``POST {nsi}/rest/structure``, SDMX-ML 2.1). Data goes to the
+    **Transfer service** as a ``multipart/form-data`` upload
+    (``POST {transfer}/import/sdmxFile``, file field ``file``) scoped to
+    a **data space**; it is asynchronous and returns a transaction id
+    polled via ``POST {transfer}/status/request``. Both services require
+    an OAuth2 / Keycloak bearer token. Payloads are built with pysdmx's
+    :func:`pysdmx.io.write_sdmx`.
+
+    The SDMX action (Append/Replace/Merge/Delete) is carried inside the
+    submitted file (the SDMX-CSV 2.0 ``ACTION`` column, or the SDMX-ML
+    dataset action), not as a request parameter. A dataflow's structure
+    must exist before its data is loaded, so use :meth:`submit`
+    (structure first, then data) for a new dataflow.
+
+    This class is standalone (it does not inherit
+    :class:`pysdmx.api.dc.rest.SdmxConnector`): submission needs
+    authenticated ``POST`` requests, whereas the connector's
+    ``RestService`` only performs ``GET`` requests.
+
+    It is the .Stat counterpart of the FMR's
+    ``RegistryMaintenanceClient`` but is **not interchangeable** with it.
+    That client targets the FMR and takes the SDMX ``StructureAction`` as
+    a request parameter, returning ``None`` (raising on failure); this
+    one carries the action inside the file, submits data asynchronously
+    through the Transfer service, and returns result objects. Roughly,
+    :meth:`submit_structure` corresponds to ``put_structures``.
+    """
+
+    def _client(self) -> httpx.Client:
+        """Return a new client to send requests with."""
+        return httpx.Client(verify=self._ssl, follow_redirects=True)
+
+    def _request(
+        self, client: httpx.Client, request: _Request
+    ) -> httpx.Response:
+        """Send an authenticated request with an open client.
+
+        Raises:
+            errors.Unauthorized: If no token was configured, or the
+                service rejected it (HTTP 401/403).
+            errors.Invalid: If the service returned another client error.
+            errors.InternalError: If the service returned a server error.
+            errors.Unavailable: If the service could not be reached.
+        """
+        auth = self._auth()
+        try:
+            response = client.request(
+                request.method,
+                request.url,
+                content=request.content,
+                data=request.data,
+                files=request.files,
+                headers=request.headers,
+                auth=auth,
+                timeout=self._timeout,
+            )
+            return self._checked(response, request.url)
         except (httpx.RequestError, httpx.HTTPStatusError) as e:
             map_httpx_errors(e)
+
+    def _send(self, request: _Request) -> httpx.Response:
+        """Send an authenticated request with a client of its own."""
+        with self._client() as client:
+            return self._request(client, request)
 
     def submit_structure(
         self,
@@ -1198,14 +1431,8 @@ class StatUploader:
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
-        body = write_sdmx(structures, structure_format)
-        r = self._send(
-            "POST",
-            f"{self._nsi}/rest/structure",
-            content=body,
-            content_type=structure_format.value,
-        )
-        return _structure_result(r.text)
+        request = self._structure_request(structures, structure_format)
+        return _structure_result(self._send(request).text)
 
     def put_structures(
         self,
@@ -1242,30 +1469,6 @@ class StatUploader:
             errors.Unavailable: If the service cannot be reached.
         """
         return self.submit_structure(artefacts, structure_format)
-
-    def _import_data(
-        self,
-        dataset: Union[Dataset, Sequence[Dataset]],
-        dataspace: Optional[str],
-        data_format: Format,
-    ) -> SubmissionResult:
-        """Upload dataset(s) to the Transfer service (shared transport)."""
-        space = self._resolve_dataspace(dataspace)
-        body = write_sdmx(dataset, data_format) or ""
-        # The Transfer file part must declare a plain content-type from
-        # the service's whitelist (it auto-detects the SDMX format from
-        # the bytes); the SDMX media types are rejected there.
-        if "csv" in data_format.value:
-            filename, file_ct = "data.csv", "text/csv"
-        else:
-            filename, file_ct = "data.xml", "text/xml"
-        r = self._send(
-            "POST",
-            f"{self._transfer}/import/sdmxFile",
-            data={"dataspace": space},
-            files={"file": (filename, body, file_ct)},
-        )
-        return _submission_from_import(r.text)
 
     def submit_data(
         self,
@@ -1309,12 +1512,13 @@ class StatUploader:
 
         Raises:
             errors.Unauthorized: If the token is missing or rejected.
-            errors.Invalid: If no data space is set, or the service
-                returns a client error.
+            errors.Invalid: If ``dataset`` is an empty sequence, no data
+                space is set, or the service returns a client error.
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
-        return self._import_data(dataset, dataspace, data_format)
+        request = self._import_request(dataset, dataspace, data_format)
+        return _submission_from_import(self._send(request).text)
 
     def delete_data(
         self,
@@ -1341,21 +1545,13 @@ class StatUploader:
 
         Raises:
             errors.Unauthorized: If the token is missing or rejected.
-            errors.Invalid: If no data space is set, or the service
-                returns a client error.
+            errors.Invalid: If ``dataset`` is an empty sequence, no data
+                space is set, or the service returns a client error.
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
-        datasets = [dataset] if isinstance(dataset, Dataset) else list(dataset)
-        marked = [
-            structs.replace(d, action=ActionType.Delete) for d in datasets
-        ]
-        # Delete always uses SDMX-CSV 2.0 (the per-row ACTION column).
-        return self._import_data(
-            marked if len(marked) > 1 else marked[0],
-            dataspace,
-            Format.DATA_SDMX_CSV_2_0_0,
-        )
+        request = self._delete_data_request(dataset, dataspace)
+        return _submission_from_import(self._send(request).text)
 
     def delete_structure(
         self,
@@ -1414,32 +1610,15 @@ class StatUploader:
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
-        items = (
-            [artefacts]
-            if isinstance(artefacts, (str, MaintainableArtefact, Reference))
-            else list(artefacts)
-        )
-        refs = []
-        for item in items:
-            urn = (
-                item.short_urn
-                if isinstance(item, MaintainableArtefact)
-                else str(item)
-            )
-            refs.append(
-                _maintainable_ref(
-                    urn, "Invalid artefact reference", "Dataflow=MD:DF(1.0)"
+        requests = self._deletion_requests(artefacts)
+        # One client for the batch: the deletions share a connection
+        with self._client() as client:
+            return [
+                _structure_result(
+                    self._request(client, request).text, empty_ok=True
                 )
-            )
-        responses = []
-        for ref in sorted(refs, key=_deletion_rank):
-            url = (
-                f"{self._nsi}/rest/{ref.sdmx_type.lower()}"
-                f"/{ref.agency}/{ref.id}/{ref.version}"
-            )
-            r = self._send("DELETE", url)
-            responses.append(_structure_result(r.text, empty_ok=True))
-        return responses
+                for request in requests
+            ]
 
     def cleanup_dsd(
         self,
@@ -1474,23 +1653,8 @@ class StatUploader:
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
-        space = self._resolve_dataspace(dataspace)
-        urn = dsd if isinstance(dsd, str) else dsd.short_urn
-        ref = _maintainable_ref(
-            urn,
-            "Invalid data structure reference",
-            "DataStructure=MD:DSD(1.0)",
-        )
-        # /cleanup/dsd takes a multipart form with the data space and the
-        # DSD in agency:id(version) form.
-        fields: dict[str, Any] = {
-            "dataspace": (None, space),
-            "dsd": (None, f"{ref.agency}:{ref.id}({ref.version})"),
-        }
-        if cleanup_msd_only:
-            fields["cleanupMsdOnly"] = (None, "true")
-        r = self._send("DELETE", f"{self._transfer}/cleanup/dsd", files=fields)
-        return _submission_from_import(r.text)
+        request = self._cleanup_request(dsd, dataspace, cleanup_msd_only)
+        return _submission_from_import(self._send(request).text)
 
     def submit(
         self,
@@ -1520,24 +1684,22 @@ class StatUploader:
 
         Raises:
             errors.Unauthorized: If the token is missing or rejected.
-            errors.Invalid: If the structure submission was not
-                successful (the data is then not submitted), if no data
-                space is set, or the service returns a client error.
+            errors.Invalid: If no data space is set (nothing is then
+                submitted), if the structure submission was not
+                successful (the data is then not submitted), or the
+                service returns a client error.
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
-        result = self.submit_structure(structures, structure_format)
-        if not result.success:
-            raise errors.Invalid(
-                "Structure submission failed",
-                "The structure was not accepted, so the data was not "
-                f"submitted: {'; '.join(result.messages)}",
-            )
+        # Without a data space the data cannot be submitted: fail before
+        # the structures are
+        self._resolve_dataspace(dataspace)
+        self._accepted(self.submit_structure(structures, structure_format))
         return self.submit_data(dataset, dataspace=dataspace)
 
     def submission_status(
         self,
-        request_id: str,
+        request_id: Optional[Union[int, str]],
         dataspace: Optional[str] = None,
         *,
         wait: bool = False,
@@ -1551,14 +1713,15 @@ class StatUploader:
 
         Args:
             request_id: The transaction id returned by :meth:`submit_data`
-                or :meth:`submit`.
+                or :meth:`submit` (the ``request_id`` of their result).
             dataspace: The data space the request was submitted to;
                 defaults to the one set on the connector.
             wait: When True, poll until the ``execution_status`` is
                 terminal (Completed/Failed/TimedOut/Canceled) or
                 ``attempts`` is reached.
             interval: Seconds between polls when ``wait`` is True.
-            attempts: Maximum number of polls when ``wait`` is True.
+            attempts: Maximum number of polls when ``wait`` is True, at
+                least 1.
 
         Returns:
             The parsed :class:`SubmissionResult` (its ``execution_status``
@@ -1566,29 +1729,208 @@ class StatUploader:
 
         Raises:
             errors.Unauthorized: If the token is missing or rejected.
-            errors.Invalid: If no data space is set, or the service
-                returns a client error.
+            errors.Invalid: If ``request_id`` is None, no data space is
+                set, ``attempts`` is lower than 1 when waiting, or the
+                service returns a client error.
             errors.InternalError: If the service returns a server error.
             errors.Unavailable: If the service cannot be reached.
         """
-        space = self._resolve_dataspace(dataspace)
-        terminal = {"Completed", "Failed", "TimedOut", "Canceled"}
-        result = SubmissionResult(success=False)
-        for _ in range(attempts if wait else 1):
-            r = self._send(
-                "POST",
-                f"{self._transfer}/status/request",
-                data={"dataspace": space, "id": request_id},
+        polls = self._polls(wait, attempts)
+        request = self._status_request(request_id, dataspace)
+        for poll in range(polls):
+            if poll:
+                time.sleep(interval)
+            # A client per poll: the service may close a connection that
+            # is kept idle between two polls
+            result = _submission_from_status(self._send(request).text)
+            if result.execution_status in _TERMINAL:
+                break
+        return result
+
+
+@experimental
+class AsyncStatUploader(_StatUploaderBase):
+    """Asynchronous submission connector for .Stat Suite services.
+
+    It takes the arguments of :class:`StatUploader` and has its methods,
+    as coroutines: it keeps the event loop free while it waits for the
+    services, so that several submissions can be awaited together (e.g.
+    with ``asyncio.gather``), and :meth:`submission_status` waits between
+    polls with ``asyncio.sleep``. Writing the structures and data to SDMX
+    (:func:`pysdmx.io.write_sdmx`) still runs on the event loop.
+    """
+
+    def _client(self) -> httpx.AsyncClient:
+        """Return a new client to send requests with."""
+        return httpx.AsyncClient(verify=self._ssl, follow_redirects=True)
+
+    async def _request(
+        self, client: httpx.AsyncClient, request: _Request
+    ) -> httpx.Response:
+        """Send an authenticated request with an open client.
+
+        Raises:
+            errors.Unauthorized: If no token was configured, or the
+                service rejected it (HTTP 401/403).
+            errors.Invalid: If the service returned another client error.
+            errors.InternalError: If the service returned a server error.
+            errors.Unavailable: If the service could not be reached.
+        """
+        auth = self._auth()
+        try:
+            response = await client.request(
+                request.method,
+                request.url,
+                content=request.content,
+                data=request.data,
+                files=request.files,
+                headers=request.headers,
+                auth=auth,
+                timeout=self._timeout,
             )
-            result = _submission_from_status(r.text)
-            if not wait or result.execution_status in terminal:
-                return result
-            time.sleep(interval)
+            return self._checked(response, request.url)
+        except (httpx.RequestError, httpx.HTTPStatusError) as e:
+            map_httpx_errors(e)
+
+    async def _send(self, request: _Request) -> httpx.Response:
+        """Send an authenticated request with a client of its own."""
+        async with self._client() as client:
+            return await self._request(client, request)
+
+    async def submit_structure(
+        self,
+        structures: Union[MaintainableArtefact, Sequence[Any]],
+        structure_format: Format = Format.STRUCTURE_SDMX_JSON_2_0_0,
+    ) -> StructureSubmissionResult:
+        """Submit structural metadata to the NSI web service.
+
+        See :meth:`StatUploader.submit_structure`.
+        """
+        request = self._structure_request(structures, structure_format)
+        return _structure_result((await self._send(request)).text)
+
+    async def put_structures(
+        self,
+        artefacts: Union[MaintainableArtefact, Sequence[Any]],
+        structure_format: Format = Format.STRUCTURE_SDMX_JSON_2_0_0,
+    ) -> StructureSubmissionResult:
+        """Submit structures (the .Stat counterpart of ``put_structures``).
+
+        See :meth:`StatUploader.put_structures`.
+        """
+        return await self.submit_structure(artefacts, structure_format)
+
+    async def submit_data(
+        self,
+        dataset: Union[Dataset, Sequence[Dataset]],
+        dataspace: Optional[str] = None,
+        data_format: Format = Format.DATA_SDMX_CSV_2_0_0,
+    ) -> SubmissionResult:
+        """Submit data to the Transfer service.
+
+        See :meth:`StatUploader.submit_data`.
+        """
+        request = self._import_request(dataset, dataspace, data_format)
+        return _submission_from_import((await self._send(request)).text)
+
+    async def delete_data(
+        self,
+        dataset: Union[Dataset, Sequence[Dataset]],
+        dataspace: Optional[str] = None,
+    ) -> SubmissionResult:
+        """Delete data by submitting it with the SDMX Delete action.
+
+        See :meth:`StatUploader.delete_data`.
+        """
+        request = self._delete_data_request(dataset, dataspace)
+        return _submission_from_import((await self._send(request)).text)
+
+    async def delete_structure(
+        self,
+        artefacts: Union[
+            MaintainableArtefact,
+            Reference,
+            str,
+            Iterable[Union[MaintainableArtefact, Reference, str]],
+        ],
+    ) -> list[StructureSubmissionResult]:
+        """Delete structural artefact(s) from the NSI web service.
+
+        The artefacts are deleted one after the other, dependents first.
+        See :meth:`StatUploader.delete_structure`.
+        """
+        requests = self._deletion_requests(artefacts)
+        # One client for the batch: the deletions share a connection
+        async with self._client() as client:
+            return [
+                _structure_result(
+                    (await self._request(client, request)).text,
+                    empty_ok=True,
+                )
+                for request in requests
+            ]
+
+    async def cleanup_dsd(
+        self,
+        dsd: Union[str, DataStructureDefinition],
+        dataspace: Optional[str] = None,
+        cleanup_msd_only: bool = False,
+    ) -> SubmissionResult:
+        """Clear a DSD's data-side objects on the Transfer service.
+
+        See :meth:`StatUploader.cleanup_dsd`.
+        """
+        request = self._cleanup_request(dsd, dataspace, cleanup_msd_only)
+        return _submission_from_import((await self._send(request)).text)
+
+    async def submit(
+        self,
+        structures: Union[MaintainableArtefact, Sequence[Any]],
+        dataset: Union[Dataset, Sequence[Dataset]],
+        dataspace: Optional[str] = None,
+        structure_format: Format = Format.STRUCTURE_SDMX_JSON_2_0_0,
+    ) -> SubmissionResult:
+        """Submit the structure(s) first, then the data.
+
+        See :meth:`StatUploader.submit`.
+        """
+        # Without a data space the data cannot be submitted: fail before
+        # the structures are
+        self._resolve_dataspace(dataspace)
+        result = await self.submit_structure(structures, structure_format)
+        self._accepted(result)
+        return await self.submit_data(dataset, dataspace=dataspace)
+
+    async def submission_status(
+        self,
+        request_id: Optional[Union[int, str]],
+        dataspace: Optional[str] = None,
+        *,
+        wait: bool = False,
+        interval: float = 3.0,
+        attempts: int = 20,
+    ) -> SubmissionResult:
+        """Poll the status of an asynchronous data submission.
+
+        When ``wait`` is True, it waits between polls with
+        ``asyncio.sleep``. See :meth:`StatUploader.submission_status`.
+        """
+        polls = self._polls(wait, attempts)
+        request = self._status_request(request_id, dataspace)
+        for poll in range(polls):
+            if poll:
+                await asyncio.sleep(interval)
+            # A client per poll: the service may close a connection that
+            # is kept idle between two polls
+            result = _submission_from_status((await self._send(request)).text)
+            if result.execution_status in _TERMINAL:
+                break
         return result
 
 
 __all__ = [
     "AsyncStatConnector",
+    "AsyncStatUploader",
     "StatConnector",
     "StatEndpoints",
     "StatUploader",
