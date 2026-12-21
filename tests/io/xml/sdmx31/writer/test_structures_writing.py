@@ -1417,3 +1417,19 @@ def test_vtl_item_31_apostrophes_preserved(complete_header):
     assert re_read.items[0].name == "Item's name"
     assert re_read.items[0].description == "Item's description"
     assert re_read.items[0].annotations == scheme.items[0].annotations
+
+
+def test_time_only_dsd_is_invalid(complete_header):
+    urn = "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=A:CS(1.0)."
+    time = Component(
+        "TIME_PERIOD",
+        True,
+        Role.DIMENSION,
+        Concept("TIME_PERIOD", urn=urn + "TIME_PERIOD"),
+    )
+    dsd = DataStructureDefinition(
+        "D", agency="A", name="D", components=Components([time])
+    )
+
+    with pytest.raises(Invalid, match="besides the time dimension"):
+        write([dsd], header=complete_header)
