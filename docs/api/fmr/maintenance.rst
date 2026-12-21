@@ -25,6 +25,15 @@ FMR instance must be version 12.5.0 or later.
 .. autoclass:: pysdmx.api.fmr.maintenance.RegistryTransactionsClient
     :members:
 
+The ``AsyncRegistryTransactionsClient`` has the same methods, as coroutines:
+
+>>> from pysdmx.api.fmr.maintenance import AsyncRegistryTransactionsClient
+>>> client = AsyncRegistryTransactionsClient("https://your-fmr.org")
+>>> txs = await client.list_transactions()
+
+.. autoclass:: pysdmx.api.fmr.maintenance.AsyncRegistryTransactionsClient
+    :members:
+
 FMR Maintenance client
 ----------------------
 
@@ -40,4 +49,14 @@ be used to browse and retrieve transactions.
 >>> client.put_structures([cl])
 
 .. autoclass:: pysdmx.api.fmr.maintenance.RegistryMaintenanceClient
+    :members:
+
+The ``AsyncRegistryMaintenanceClient`` takes the same arguments and has the
+same methods, as coroutines:
+
+>>> from pysdmx.api.fmr.maintenance import AsyncRegistryMaintenanceClient
+>>> client = AsyncRegistryMaintenanceClient(target, "user", "password")
+>>> await client.put_structures([cl])
+
+.. autoclass:: pysdmx.api.fmr.maintenance.AsyncRegistryMaintenanceClient
     :members:
