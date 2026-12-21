@@ -84,6 +84,41 @@ Maintenance activities are also supported for metadata reports.
     client.put_metadata_reports([report])
 
 
+Asynchronous client
+-------------------
+
+The ``AsyncRegistryMaintenanceClient`` takes the same arguments and has the
+same methods, as coroutines: it keeps the event loop free while it waits for
+the FMR. For example, to upload the codelist to several FMR instances at
+once:
+
+.. code-block:: python
+
+    import asyncio
+
+    from pysdmx.api.fmr.maintenance import AsyncRegistryMaintenanceClient
+
+    async def upload(targets):
+        clients = [AsyncRegistryMaintenanceClient(t, user, pwd) for t in targets]
+        # One entry per FMR, in the order given: None, or the error raised
+        return await asyncio.gather(
+            *(c.put_structures([cl]) for c in clients),
+            return_exceptions=True,
+        )
+
+    results = asyncio.run(
+        upload(["https://fmr1.example.org", "https://fmr2.example.org"])
+    )
+
+``return_exceptions=True`` keeps the outcome of every FMR: without it,
+``asyncio.gather`` raises the first error, and whether the other uploads
+were done is not known.
+
+A message already holds all the structures to upload, and their order
+matters when they reference each other: upload them to an FMR in a single
+``put_structures`` call, not in parallel calls.
+
+
 Supported upload modes
 ----------------------
 
