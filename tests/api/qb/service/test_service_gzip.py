@@ -32,7 +32,7 @@ def query() -> DataQuery:
 
 @pytest.fixture
 def url(end_point: str, query: DataQuery, version: ApiVersion) -> str:
-    return f"{end_point}{query.get_url(version, True)}/"
+    return f"{end_point}{query.get_url(version, True)}"
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ def structure_query() -> StructureQuery:
 def structure_url(
     end_point: str, structure_query: StructureQuery, version: ApiVersion
 ) -> str:
-    return f"{end_point}{structure_query.get_url(version, True)}/"
+    return f"{end_point}{structure_query.get_url(version, True)}"
 
 
 @pytest.fixture

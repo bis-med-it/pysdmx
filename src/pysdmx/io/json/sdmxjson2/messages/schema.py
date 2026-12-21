@@ -5,13 +5,19 @@ from typing import Dict, Literal, Optional, Sequence, Tuple, cast
 import msgspec
 
 from pysdmx.io.json.sdmxjson2.messages.code import JsonCodelist, JsonValuelist
-from pysdmx.io.json.sdmxjson2.messages.concept import JsonConceptScheme
+from pysdmx.io.json.sdmxjson2.messages.concept import (
+    ConceptResolver,
+    JsonConceptScheme,
+)
 from pysdmx.io.json.sdmxjson2.messages.constraint import (
     JsonDataConstraint,
     JsonDataKeyValue,
     JsonKeySet,
 )
-from pysdmx.io.json.sdmxjson2.messages.core import JsonHeader
+from pysdmx.io.json.sdmxjson2.messages.core import (
+    JsonHeader,
+    index_codelists,
+)
 from pysdmx.io.json.sdmxjson2.messages.dsd import JsonDataStructure
 from pysdmx.model import Components, HierarchyAssociation, Schema
 from pysdmx.model.dataflow import Group
@@ -36,11 +42,16 @@ class JsonSchemas(msgspec.Struct, frozen=True, omit_defaults=True):
         Optional[Sequence[str]],
     ]:
         """Returns the requested schema."""
+        enums = index_codelists(
+            [
+                *[cl.to_model() for cl in self.codelists],
+                *[vl.to_model() for vl in self.valuelists],
+            ]
+        )
         comps = self.dataStructures[0].dataStructureComponents
         comps, grps = comps.to_model(  # type: ignore[union-attr,assignment]
-            self.conceptSchemes,
-            self.codelists,
-            self.valuelists,
+            ConceptResolver(self.conceptSchemes, enums),
+            enums,
             self.dataConstraints,
         )
         inc, exc = self.__process_keys()

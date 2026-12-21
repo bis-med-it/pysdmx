@@ -1,12 +1,20 @@
 """Collection of SDMX-JSON schemas for common artefacts."""
 
 from datetime import datetime
-from typing import Literal, Optional, Sequence, Union
+from typing import (
+    Dict,
+    Literal,
+    Mapping,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 import msgspec
 
-from pysdmx.errors import NotFound
 from pysdmx.model import (
+    Agency,
     Annotation,
     ArrayBoundaries,
     Codelist,
@@ -16,7 +24,32 @@ from pysdmx.model import (
     Organisation,
 )
 from pysdmx.model.message import Header
-from pysdmx.util import ensure_tz_aware, find_by_urn
+from pysdmx.util import ensure_tz_aware, parse_urn
+
+CodelistIndex = Mapping[Tuple[str, str, str], Codelist]
+"""Codelists and value lists, by agency, id and version."""
+
+
+def index_codelists(codelists: Sequence[Codelist]) -> CodelistIndex:
+    """Indexes codelists and value lists.
+
+    The index allows finding the enumeration of a concept or of a
+    component without going through all the codelists of the
+    message.
+
+    Args:
+        codelists: The codelists and value lists to index. Should
+            two of them have the same agency, id and version, the
+            first one is kept.
+
+    Returns:
+        The codelists and value lists, by agency, id and version.
+    """
+    index: Dict[Tuple[str, str, str], Codelist] = {}
+    for cl in codelists:
+        agency = cl.agency.id if isinstance(cl.agency, Agency) else cl.agency
+        index.setdefault((agency, cl.id, cl.version), cl)
+    return index
 
 
 def tuple_contacts(contacts: Sequence[Contact]) -> Sequence[Contact]:
@@ -165,6 +198,18 @@ class ItemSchemeType(MaintainableType, frozen=True, omit_defaults=True):
     isPartial: bool = False
 
 
+def _time_facet(value: Optional[Union[datetime, str]]) -> Optional[str]:
+    """Formats a time facet as an SDMX-JSON standard time period.
+
+    A datetime is written as a timezone-aware date-time (UTC is assumed
+    when it has no timezone information). Any other period (e.g.
+    ``1950`` or ``2000-Q1``) is a string, written as it is.
+    """
+    if isinstance(value, datetime):
+        return ensure_tz_aware(value).isoformat().replace("+00:00", "Z")
+    return value
+
+
 class JsonTextFormat(msgspec.Struct, frozen=True, omit_defaults=True):
     """SDMX-JSON payload for TextFormat."""
 
@@ -177,10 +222,10 @@ class JsonTextFormat(msgspec.Struct, frozen=True, omit_defaults=True):
     endValue: Optional[Union[int, float]] = None
     decimals: Optional[int] = None
     pattern: Optional[str] = None
-    startTime: Optional[datetime] = None
-    endTime: Optional[datetime] = None
+    startTime: Optional[str] = None
+    endTime: Optional[str] = None
     isSequence: bool = False
-    isMultilingual: bool = False
+    isMultiLingual: bool = False
     sentinelValues: Optional[Sequence[str]] = None
     timeInterval: Optional[str] = None
     interval: Optional[Union[int, float]] = None
@@ -207,8 +252,8 @@ class JsonTextFormat(msgspec.Struct, frozen=True, omit_defaults=True):
                     facets.end_value,
                     facets.decimals,
                     facets.pattern,
-                    ensure_tz_aware(facets.start_time),
-                    ensure_tz_aware(facets.end_time),
+                    _time_facet(facets.start_time),
+                    _time_facet(facets.end_time),
                     facets.is_sequence,
                     facets.is_multilingual,
                     timeInterval=facets.time_interval,
@@ -228,9 +273,11 @@ def get_facets(input: JsonTextFormat) -> Facets:
         end_value=input.endValue,
         decimals=input.decimals,
         pattern=input.pattern,
-        start_time=ensure_tz_aware(input.startTime),
-        end_time=ensure_tz_aware(input.endTime),
-        is_multilingual=input.isMultilingual,
+        start_time=input.startTime,
+        end_time=input.endTime,
+        is_multilingual=input.isMultiLingual,
+        time_interval=input.timeInterval,
+        interval=input.interval,
     )
 
 
@@ -247,18 +294,26 @@ class JsonRepresentation(msgspec.Struct, frozen=True, omit_defaults=True):
         """Return a Facets domain object."""
         fmt = self.enumerationFormat if self.enumeration else self.format
         if fmt and (
-            fmt.minLength
-            or fmt.maxLength
-            or fmt.isSequence
-            or fmt.minValue
-            or fmt.maxValue
-            or fmt.startValue
-            or fmt.endValue
-            or fmt.decimals
-            or fmt.pattern
-            or fmt.startTime
-            or fmt.endTime
-            or fmt.isMultilingual
+            fmt.isSequence
+            or fmt.isMultiLingual
+            # Zero is a value too (e.g. ``decimals`` or ``interval``).
+            or any(
+                facet is not None
+                for facet in (
+                    fmt.minLength,
+                    fmt.maxLength,
+                    fmt.minValue,
+                    fmt.maxValue,
+                    fmt.startValue,
+                    fmt.endValue,
+                    fmt.decimals,
+                    fmt.pattern,
+                    fmt.startTime,
+                    fmt.endTime,
+                    fmt.timeInterval,
+                    fmt.interval,
+                )
+            )
         ):
             return get_facets(fmt)
         else:
@@ -266,21 +321,22 @@ class JsonRepresentation(msgspec.Struct, frozen=True, omit_defaults=True):
 
     def to_enumeration(
         self,
-        codelists: Sequence[Codelist],
+        codelists: CodelistIndex,
         valid: Sequence[str],
     ) -> Optional[Codelist]:
         """Returns the list of codes allowed for this component."""
         if self.enumeration:
-            try:
-                a = find_by_urn(codelists, self.enumeration)
-                codes = [c for c in a.codes if not valid or c.id in valid]
+            r = parse_urn(self.enumeration)
+            a = codelists.get((r.agency, r.id, r.version))
+            # A missing codelist is OK. In case of schema queries, if a
+            # component has both a local and a core representations, only
+            # the relevant one (i.e. the local one) will be included in
+            # the schema.
+            if a is not None and valid:
+                codes = [c for c in a.codes if c.id in valid]
                 return msgspec.structs.replace(a, items=tuple(codes))
-            except NotFound:
-                # This is OK. In case of schema queries, if a component
-                # has both a local and a core representations, only the
-                # relevant one (i.e. the local one) will be included in
-                # the schema.
-                return None
+            # Without a constraint, the codelist is shared, not copied.
+            return a
         return None
 
     def to_array_def(self) -> Optional[ArrayBoundaries]:

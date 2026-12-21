@@ -1,13 +1,12 @@
 """Collection of Fusion-JSON schemas for common artefacts."""
 
-from datetime import datetime
 from typing import Any, Optional, Sequence, Union
 
 import msgspec
 
 from pysdmx.errors import NotFound
 from pysdmx.model import ArrayBoundaries, Codelist, Facets
-from pysdmx.util import ensure_tz_aware, find_by_urn
+from pysdmx.util import find_by_urn
 
 
 class FusionString(msgspec.Struct, frozen=True):
@@ -45,8 +44,8 @@ class FusionTextFormat(msgspec.Struct, frozen=True):
     endValue: Optional[str] = None
     decimals: Optional[int] = None
     pattern: Optional[str] = None
-    startTime: Optional[datetime] = None
-    endTime: Optional[datetime] = None
+    startTime: Optional[str] = None
+    endTime: Optional[str] = None
     isSequence: bool = False
     isMultilingual: bool = False
 
@@ -111,8 +110,8 @@ class FusionRepresentation(msgspec.Struct, frozen=True):
                 end_value=end,
                 decimals=self.textFormat.decimals,
                 pattern=self.textFormat.pattern,
-                start_time=ensure_tz_aware(self.textFormat.startTime),
-                end_time=ensure_tz_aware(self.textFormat.endTime),
+                start_time=self.textFormat.startTime,
+                end_time=self.textFormat.endTime,
                 is_multilingual=self.textFormat.isMultilingual,
             )
         else:

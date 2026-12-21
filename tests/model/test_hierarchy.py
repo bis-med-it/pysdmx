@@ -60,6 +60,7 @@ def test_defaults(id, name, agency):
     assert cs.codes is not None
     assert len(cs.codes) == 0
     assert cs.operator is None
+    assert cs.is_partial is False
 
 
 def test_full_initialization(id, name, agency, operator, desc, version, codes):
@@ -71,6 +72,7 @@ def test_full_initialization(id, name, agency, operator, desc, version, codes):
         version=version,
         codes=codes,
         operator=operator,
+        is_partial=True,
     )
 
     assert cs.id == id
@@ -82,6 +84,7 @@ def test_full_initialization(id, name, agency, operator, desc, version, codes):
     assert len(cs) == 4
     assert len(cs.codes) == 2
     assert cs.operator == operator
+    assert cs.is_partial is True
 
 
 def test_immutable(id, name, agency):
