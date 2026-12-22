@@ -2,6 +2,7 @@
 
 from collections import OrderedDict
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Dict, Optional, Sequence, Set, Union, cast
 
 from msgspec.structs import replace
@@ -979,6 +980,9 @@ def __write_text_format(
                 value = format_datetime(value)
             elif isinstance(value, bool):
                 value = str(value).lower()
+            elif isinstance(value, float):
+                # An xs:decimal has no exponent (e.g. 0.00001, not 1e-05)
+                value = format(Decimal(repr(value)), "f")
             outfile += f' {attribute}="{__escape_xml_attribute(str(value))}"'
     if dtype is not None:
         outfile += f' {TEXT_TYPE}="{dtype.value}"'

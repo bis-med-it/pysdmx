@@ -1,4 +1,6 @@
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from fractions import Fraction
 
 import msgspec
 import pytest
@@ -73,8 +75,19 @@ def test_tostr():
             ),
         ),
         ("2000-01-01", datetime(2000, 1, 1, tzinfo=timezone.utc)),
+        (
+            "2000-01-01 12:30:00-0530",
+            datetime(
+                2000,
+                1,
+                1,
+                12,
+                30,
+                tzinfo=timezone(-timedelta(hours=5, minutes=30)),
+            ),
+        ),
+        ("2000-01-01t00:00:00z", datetime(2000, 1, 1, tzinfo=timezone.utc)),
         ("2000-W01", "2000-W01"),
-        ("2000-13-01", "2000-13-01"),
     ],
 )
 def test_time_facets_are_datetimes_when_possible(value, expected):
@@ -84,20 +97,39 @@ def test_time_facets_are_datetimes_when_possible(value, expected):
     assert f.end_time == expected
 
 
-def test_time_facets_keep_datetimes_as_they_are():
-    naive = datetime(2000, 1, 1)
+def test_time_facets_without_timezone_are_utc():
+    aware = datetime(2000, 1, 1, tzinfo=timezone(timedelta(hours=2)))
 
-    f = Facets(start_time=naive)
+    f = Facets(start_time=datetime(2000, 1, 1), end_time=aware)
 
-    assert f.start_time is naive
+    assert f.start_time == datetime(2000, 1, 1, tzinfo=timezone.utc)
+    assert f.end_time is aware
+
+
+@pytest.mark.parametrize(
+    "value", ["not a date", "2000-13-01", "2000-Q5", "2000-01-01T00:00"]
+)
+def test_time_facets_must_be_standard_time_periods(value):
+    with pytest.raises(Invalid, match="not an SDMX standard time period"):
+        Facets(start_time=value)
+
+
+def test_number_facets_are_integers_or_floats():
+    f = Facets(min_value=Decimal("1.5"), max_value=Fraction(5, 2))
+
+    assert type(f.min_value) is float
+    assert f.min_value == 1.5
+    assert type(f.max_value) is float
+    assert f.max_value == 2.5
 
 
 @pytest.mark.parametrize("fmt", [msgspec.json, msgspec.msgpack])
 def test_time_facets_serialization(fmt):
     f1 = Facets(start_time=datetime(2000, 1, 1, tzinfo=timezone.utc))
     f2 = Facets(start_time="1950", end_time="2000-Q1")
+    f3 = Facets(start_time=datetime(2000, 1, 1))
 
-    for f in (f1, f2):
+    for f in (f1, f2, f3):
         assert fmt.decode(fmt.encode(f), type=Facets) == f
 
 

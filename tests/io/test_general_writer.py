@@ -1066,7 +1066,7 @@ def test_write_facets_roundtrip(format):
         max_value=7.5,
         start_value=1,
         end_value=3,
-        interval=2,
+        interval=0.00001,
         time_interval="P1M",
         decimals=2,
         pattern="^[A-Z&<'\"]+$",

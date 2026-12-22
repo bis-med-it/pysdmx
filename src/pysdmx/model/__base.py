@@ -1,9 +1,12 @@
 import re
-from datetime import datetime
+from datetime import datetime, timezone
+from decimal import Decimal
 from enum import Enum
+from numbers import Integral, Real
 from typing import (
     TYPE_CHECKING,
     Any,
+    Callable,
     Dict,
     Literal,
     Optional,
@@ -269,43 +272,73 @@ else:
     # relaxed at runtime and the values are set in Facets.__post_init__.
     TimeFacet = Any
 
-# The time facets held as datetimes, i.e. dates and date-times.
+# The time facets held as datetimes, i.e. dates and date-times. Besides
+# the SDMX forms, the usual variants of a date-time are read (a space or
+# a lowercase letter as separator, and an offset without colon).
 _DATE_TIME = re.compile(
-    r"(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}:\d{2})(?:\.(\d+))?)?"
-    r"(Z|[+-]\d{2}:\d{2})?"
+    r"(\d{4}-\d{2}-\d{2})(?:[Tt ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?)?"
+    r"(?:([Zz])|([+-]\d{2}):?(\d{2}))?"
+)
+# Any other SDMX standard time period, held as a string: a year, a month
+# or a reporting period.
+_TIME_PERIOD = re.compile(
+    r"\d{4}(?:-(?:0[1-9]|1[0-2])|-(?:A1|S[12]|T[1-3]|Q[1-4]"
+    r"|M(?:0[1-9]|1[0-2])|W(?:0[1-9]|[1-4]\d|5[0-3])"
+    r"|D(?!000)(?:[0-2]\d{2}|3[0-5]\d|36[0-6])))?"
+    r"(?:Z|[+-]\d{2}:\d{2})?"
 )
 
 
-def _to_time_facet(value: str) -> Union[datetime, str]:
-    """Converts a time facet into a datetime, if possible.
+def _to_time_facet(value: Union[datetime, str]) -> Union[datetime, str]:
+    """Checks a time facet and converts it into a datetime, if possible.
 
     Args:
-        value: The facet, as written in an SDMX message.
+        value: The facet, as a datetime or as written in an SDMX message.
 
     Returns:
-        A timezone-aware datetime if the value is a date or a date-time
-        (UTC is assumed when there is no timezone information), or the
-        value as it is otherwise (e.g. ``1950`` or ``2000-Q1``).
+        A timezone-aware datetime if the value is a datetime, a date or
+        a date-time (UTC is assumed when there is no timezone
+        information), or the value as it is if it is any other SDMX
+        standard time period (e.g. ``1950`` or ``2000-Q1``).
+
+    Raises:
+        Invalid: If the value is not an SDMX standard time period.
     """
+    if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
     m = _DATE_TIME.fullmatch(value)
-    if m is None:
+    if m is not None:
+        date, time, fraction, utc, hours, minutes = m.groups()
+        iso = f"{date}T{time or '00:00:00'}.{(fraction or '0')[:6]:0<6}"
+        iso += f"{hours}:{minutes}" if hours else "+00:00"
+        try:
+            return datetime.fromisoformat(iso)
+        except ValueError:
+            pass
+    elif _TIME_PERIOD.fullmatch(value):
         return value
-    date, time, fraction, offset = m.groups()
-    iso = f"{date}T{time or '00:00:00'}.{(fraction or '0')[:6]:0<6}"
-    iso += "+00:00" if offset in (None, "Z") else offset
-    try:
-        return datetime.fromisoformat(iso)
-    except ValueError:
-        return value
+    raise Invalid(
+        "Invalid facet",
+        f"{value!r} is not an SDMX standard time period (e.g. 2000, "
+        "2000-01, 2000-Q1, 2000-01-01 or 2000-01-01T00:00:00Z).",
+    )
 
 
-# The types allowed for each facet, and how to describe them in an error.
-_INTEGER = (int, "an integer")
-_NUMBER = ((int, float), "a number")
-_STRING = (str, "a string")
-_TIME = ((datetime, str), "a datetime or a string")
-_BOOLEAN = (bool, "a boolean")
-_FACET_TYPES: Dict[str, Tuple[Any, str]] = {
+def _to_number(value: Any) -> Union[int, float]:
+    """Converts a number into an integer, if it is one, or into a float."""
+    return int(value) if isinstance(value, Integral) else float(value)
+
+
+# The types allowed for each facet, how to describe them in an error and
+# how to convert a value into the type held in the model.
+_INTEGER = (Integral, "an integer", int)
+_NUMBER = ((Real, Decimal), "a number", _to_number)
+_STRING = (str, "a string", str)
+_TIME = ((datetime, str), "a datetime or a string", _to_time_facet)
+_BOOLEAN = (bool, "a boolean", bool)
+_FACET_TYPES: Dict[str, Tuple[Any, str, Callable[[Any], Any]]] = {
     "min_length": _INTEGER,
     "max_length": _INTEGER,
     "min_value": _NUMBER,
@@ -358,8 +391,8 @@ class Facets(Struct, frozen=True, omit_defaults=True, repr_omit_defaults=True):
     Any SDMX standard time period is allowed. A date or a date-time is
     held as a ``datetime`` and any other period (e.g. ``1950`` or
     ``2000-Q1``) as a string. A string that is a date or a date-time is
-    converted into a ``datetime``, assumed to be expressed in UTC if it
-    has no timezone information.
+    converted into a ``datetime``, and a ``datetime`` without timezone
+    information is assumed to be expressed in UTC.
     """
     end_time: Optional[TimeFacet] = None
     """Indicates the ending point of a sequence.
@@ -367,8 +400,8 @@ class Facets(Struct, frozen=True, omit_defaults=True, repr_omit_defaults=True):
     Any SDMX standard time period is allowed. A date or a date-time is
     held as a ``datetime`` and any other period (e.g. ``1950`` or
     ``2000-Q1``) as a string. A string that is a date or a date-time is
-    converted into a ``datetime``, assumed to be expressed in UTC if it
-    has no timezone information.
+    converted into a ``datetime``, and a ``datetime`` without timezone
+    information is assumed to be expressed in UTC.
     """
     is_sequence: bool = False
     """Whether the values are intended to be ordered."""
@@ -376,12 +409,13 @@ class Facets(Struct, frozen=True, omit_defaults=True, repr_omit_defaults=True):
     """Whether the text can be in multiple languages."""
 
     def __post_init__(self) -> None:
-        """Checks the facets and holds dates and date-times as datetimes.
+        """Checks the facets and converts them into the types of the model.
 
         Raises:
-            Invalid: If a facet does not have the expected type.
+            Invalid: If a facet does not have the expected type, or a
+                time facet is not an SDMX standard time period.
         """
-        for facet, (types, expected) in _FACET_TYPES.items():
+        for facet, (types, expected, convert) in _FACET_TYPES.items():
             value = getattr(self, facet)
             if value is None and types is not bool:
                 continue
@@ -393,10 +427,9 @@ class Facets(Struct, frozen=True, omit_defaults=True, repr_omit_defaults=True):
                     "Invalid facet",
                     f"{facet} must be {expected}, not {type(value).__name__}.",
                 )
-        for facet in ("start_time", "end_time"):
-            value = getattr(self, facet)
-            if isinstance(value, str):
-                force_setattr(self, facet, _to_time_facet(value))
+            converted = convert(value)
+            if converted is not value:
+                force_setattr(self, facet, converted)
 
     def __str__(self) -> str:
         """Custom string representation without the class name."""

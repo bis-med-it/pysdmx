@@ -1,7 +1,7 @@
 """Parsers for reading metadata."""
 
+import re
 from collections import defaultdict
-from contextlib import suppress
 from datetime import datetime
 from typing import (
     Any,
@@ -444,6 +444,8 @@ NUMBER_FACETS = (
 )
 BOOL_FACETS = ("is_sequence", "is_multilingual")
 XS_BOOLEAN = {"true": True, "1": True, "false": False, "0": False}
+XS_INTEGER = re.compile(r"[+-]?\d+")
+XS_DECIMAL = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)")
 
 
 def _parse_facet(facet: str, value: str) -> Any:
@@ -458,14 +460,16 @@ def _parse_facet(facet: str, value: str) -> Any:
         float), depending on the facet. Any other facet is a string, and
         so is a value that cannot be converted, which Facets rejects.
     """
+    if facet == "pattern":
+        return value
+    # Unlike in a string, the whitespace around any other value is ignored.
+    value = value.strip()
     if facet in BOOL_FACETS:
         return XS_BOOLEAN.get(value, value)
-    with suppress(ValueError):
-        if facet in INT_FACETS or facet in NUMBER_FACETS:
-            return int(value)
-    with suppress(ValueError):
-        if facet in NUMBER_FACETS:
-            return float(value)
+    if facet in INT_FACETS + NUMBER_FACETS and XS_INTEGER.fullmatch(value):
+        return int(value)
+    if facet in NUMBER_FACETS and XS_DECIMAL.fullmatch(value):
+        return float(value)
     return value
 
 
