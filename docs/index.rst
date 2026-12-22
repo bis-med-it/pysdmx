@@ -37,6 +37,7 @@ Your opinionated Python SDMX library.
    :caption: IO Tutorials
 
    howto/io_data
+   howto/io_edi
    howto/io_structure
 
 .. toctree::

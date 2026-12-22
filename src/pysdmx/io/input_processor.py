@@ -4,6 +4,7 @@ import contextlib
 import csv
 import gzip
 import os.path
+import re
 from io import BytesIO, StringIO, TextIOWrapper
 from os import PathLike
 from pathlib import Path
@@ -22,10 +23,13 @@ import msgspec
 
 from pysdmx.errors import Invalid, NotImplemented
 from pysdmx.io.format import Format
-from pysdmx.util._net_utils import GZIP_MAGIC
+from pysdmx.util._net_utils import GZIP_MAGIC, WINDOWS_1252_FALLBACK
 
 SCHEMA_ROOT_31 = "http://www.sdmx.org/resources/sdmxml/schemas/v3_1/"
 SCHEMA_ROOT_30 = "http://www.sdmx.org/resources/sdmxml/schemas/v3_0/"
+SCHEMA_ROOT_20 = "http://www.sdmx.org/resources/sdmxml/schemas/v2_0/"
+# The local name of the root element, after the declaration and comments
+ROOT_ELEMENT = re.compile(r"<(?![?!])(?:[\w.-]+:)?([\w.-]+)")
 # Characters read at a time from a file or a BytesIO
 READ_CHUNK_CHARS = 65536
 # Seconds to wait for each network operation when reading from a URL
@@ -38,6 +42,13 @@ def __remove_bom(input_string: str) -> str:
 
 def __check_xml(input_str: str) -> bool:
     return input_str[:5] == "<?xml"
+
+
+def __check_edi(input_str: str) -> bool:
+    # An SDMX-EDI interchange starts with UNB, after UNA and its six
+    # service characters unless the default ones are used
+    edi = re.match(r"UNA.{6}\s*UNB|UNB\+", input_str, re.DOTALL)
+    return edi is not None
 
 
 def __check_csv(input_str: str) -> bool:
@@ -102,8 +113,29 @@ def __get_generic_metadata_flavour(flavour_check: str) -> Format:
     )
 
 
+def __get_sdmx_ml_20_flavour(flavour_check: str) -> Format:
+    """Resolves the format of an SDMX-ML 2.0 message from its root element.
+
+    Only the Generic and Compact data messages of SDMX-ML 2.0 are supported.
+    """
+    root = ROOT_ELEMENT.search(flavour_check)
+    name = root.group(1) if root else ""
+    if name == "genericdata":
+        return Format.DATA_SDMX_ML_2_0_GEN
+    if name == "compactdata":
+        return Format.DATA_SDMX_ML_2_0_COMPACT
+    raise NotImplemented(
+        "Unsupported format",
+        "Only SDMX-ML 2.0 Generic and Compact data messages are supported.",
+    )
+
+
 def __get_sdmx_ml_flavour(input_str: str) -> Tuple[str, Format]:
     flavour_check = input_str[:1000].lower()
+    # SDMX-ML 2.0 roots often have no prefix, and a Generic one declares
+    # the generic namespace, which the ":generic" check below would match
+    if SCHEMA_ROOT_20 + "message" in flavour_check:
+        return input_str, __get_sdmx_ml_20_flavour(flavour_check)
     # Root-element tokens are checked first: looser substrings such as
     # ":structure" also match content of registry and error messages
     # (e.g. <str:Structures> in a SubmitStructureRequest).
@@ -173,6 +205,8 @@ def __check_sdmx_str(input_str: str) -> Tuple[str, Format]:
     """Attempts to infer the SDMX format of the input string."""
     if __check_xml(input_str):
         return __get_sdmx_ml_flavour(input_str)
+    if __check_edi(input_str):
+        return input_str, Format.DATA_SDMX_EDI_2_1
     if __check_csv(input_str):
         return __get_sdmx_csv_flavour(input_str)
     if __check_json(input_str):
@@ -193,7 +227,9 @@ def __binary_chunks(data: BinaryIO) -> Generator[str, None, None]:
     binary: Union[BinaryIO, gzip.GzipFile] = data
     if magic == GZIP_MAGIC:
         binary = gzip.GzipFile(fileobj=data)
-    with TextIOWrapper(binary, encoding="utf-8-sig", errors="replace") as f:
+    with TextIOWrapper(
+        binary, encoding="utf-8-sig", errors=WINDOWS_1252_FALLBACK
+    ) as f:
         yield from __read_text(f)
 
 
@@ -376,10 +412,13 @@ def stream_sdmx(
 ) -> Tuple[Generator[str, None, None], Format]:
     """Processes the input that comes into read_sdmx, as a stream of text.
 
-    The text is decoded as in process_string_to_read. The format of an
-    SDMX-ML or SDMX-CSV message is detected from its first characters or
-    lines, without reading the rest of it; any other input is read whole to
-    detect its format.
+    The text is decoded as UTF-8, or from a URL with the charset declared
+    by the service, and the bytes that are not in that encoding as
+    Windows-1252 (ISO 8859-1 with characters such as ’ and € instead of
+    control ones). The format of an SDMX-ML, SDMX-CSV or SDMX-EDI
+    message is detected from its first characters or lines, without
+    reading the rest of it; any other input is read whole to detect its
+    format.
 
     Args:
         sdmx_document: Path to file, URL, or string.
@@ -400,6 +439,8 @@ def stream_sdmx(
         head, _ = head_and_rest(chunks)
         if __check_xml(head):
             _, read_format = __get_sdmx_ml_flavour(head)
+        elif __check_edi(head):
+            read_format = Format.DATA_SDMX_EDI_2_1
         else:
             head, sample = __csv_head(head, chunks)
             if __check_csv(sample):

@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<message:GenericData xmlns:generic="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/generic" xmlns:common="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/common" xmlns:message="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/message" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xml="http://www.w3.org/XML/1998/namespace" xsi:schemaLocation="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/message https://registry.sdmx.org/schemas/v2_0/SDMXMessage.xsd">
+    <message:Header>
+        <message:ID>IREF942335</message:ID>
+        <message:Test>false</message:Test>
+        <message:Prepared>2026-12-03T10:37:16Z</message:Prepared>
+        <message:Sender id="Unknown"/>
+        <message:Receiver id="guest"/>
+        <message:KeyFamilyRef>DSD_AGGREGATE</message:KeyFamilyRef>
+        <message:KeyFamilyAgency>UNICEF</message:KeyFamilyAgency>
+        <message:DataSetID>c7db6adc-0657-4ffb-99d7-7663b8c786ee</message:DataSetID>
+        <message:DataSetAction>Information</message:DataSetAction>
+        <message:Extracted>2026-12-03T10:37:16</message:Extracted>
+    </message:Header>
+    <message:DataSet>
+        <generic:KeyFamilyRef>DSD_AGGREGATE</generic:KeyFamilyRef>
+        <generic:Attributes>
+            <generic:Value concept="UNICEF_DATA_SOURCE" value="UN_IGME"/>
+        </generic:Attributes>
+        <generic:Series>
+            <generic:SeriesKey>
+                <generic:Value concept="REF_AREA" value="CHE"/>
+                <generic:Value concept="UNICEF_INDICATOR" value="CME_MRY0T4"/>
+                <generic:Value concept="SEX" value="_T"/>
+            </generic:SeriesKey>
+            <generic:Attributes>
+                <generic:Value concept="UNIT_MEASURE" value="D_PER_1000_B"/>
+            </generic:Attributes>
+            <generic:Obs>
+                <generic:Time>2015</generic:Time>
+                <generic:ObsValue value="4.27763456038542"/>
+                <generic:Attributes>
+                    <generic:Value concept="OBS_STATUS" value="A"/>
+                </generic:Attributes>
+            </generic:Obs>
+            <generic:Obs>
+                <generic:Time>2016</generic:Time>
+                <generic:ObsValue value="4.21323324877519"/>
+                <generic:Attributes>
+                    <generic:Value concept="OBS_STATUS" value="A"/>
+                </generic:Attributes>
+            </generic:Obs>
+        </generic:Series>
+    </message:DataSet>
+</message:GenericData>

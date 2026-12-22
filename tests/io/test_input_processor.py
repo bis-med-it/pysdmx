@@ -18,6 +18,7 @@ SAMPLES = Path(__file__).parent / "samples"
 DATA_SAMPLE = Path(__file__).parent / "xml/sdmx21/reader/samples/str_ser.xml"
 URL = "https://sdmx.example.org/data"
 CSV_SAMPLE = SAMPLES / "data_v1.csv"
+V20 = "http://www.SDMX.org/resources/SDMXML/schemas/v2_0/message"
 
 
 @pytest.fixture
@@ -159,6 +160,21 @@ def test_process_string_to_read_invalid_allowed_error(invalid_message_xml):
 def test_invalid_xml_flavour():
     with pytest.raises(Invalid):
         process_string_to_read("<?xmlAAAA")
+
+
+def test_sdmx_ml_20_other_message():
+    with pytest.raises(NotImplemented, match="SDMX-ML 2.0"):
+        process_string_to_read(
+            f'<?xml version="1.0"?><Structure xmlns="{V20}"/>'
+        )
+
+
+def test_process_string_to_read_edi():
+    edi = "UNB+UNOC:3+S+R+261210:1200+IREF1++SDMX-EDI'"
+
+    assert process_string_to_read(edi)[1] is Format.DATA_SDMX_EDI_2_1
+    # SDMX-EDI is the same in SDMX 2.0 and 2.1
+    assert Format.DATA_SDMX_EDI_2_0 is Format.DATA_SDMX_EDI_2_1
 
 
 def test_process_string_to_read_one_line_json_data(one_line_jsondata):

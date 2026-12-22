@@ -16,5 +16,6 @@ as specific readers and writers for different SDMX versions and formats.
    io/general_writer
    io/sdmx_ml
    io/sdmx_csv
+   io/sdmx_edi
    io/sdmx_json
    io/pandas_ds
