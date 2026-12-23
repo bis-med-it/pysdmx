@@ -1,12 +1,13 @@
 """Collection of SDMX-JSON schemas for concepts."""
 
-from typing import Optional, Sequence
+from typing import Dict, Optional, Sequence, Union
 
 import msgspec
 
 from pysdmx import errors
 from pysdmx.io.json.sdmxjson2.messages.code import JsonCodelist
 from pysdmx.io.json.sdmxjson2.messages.core import (
+    CodelistIndex,
     ItemSchemeType,
     JsonAnnotation,
     JsonLink,
@@ -14,9 +15,16 @@ from pysdmx.io.json.sdmxjson2.messages.core import (
     NameableType,
     _self_link,
     _self_link_href,
+    index_codelists,
 )
-from pysdmx.model import Agency, Codelist, Concept, ConceptScheme, DataType
-from pysdmx.util import ensure_tz_aware, is_final
+from pysdmx.model import (
+    Agency,
+    Concept,
+    ConceptScheme,
+    DataType,
+    ItemReference,
+)
+from pysdmx.util import ensure_tz_aware, is_final, parse_item_urn
 
 
 class IsoConceptReference(msgspec.Struct, frozen=True, omit_defaults=True):
@@ -36,7 +44,7 @@ class JsonConcept(NameableType, frozen=True, omit_defaults=True):
     links: Sequence[JsonLink] = ()
 
     def to_model(
-        self, codelists: Sequence[Codelist], urn: Optional[str] = None
+        self, codelists: CodelistIndex, urn: Optional[str] = None
     ) -> Concept:
         """Converts a JsonConcept to a standard concept.
 
@@ -110,14 +118,10 @@ class JsonConceptScheme(ItemSchemeType, frozen=True, omit_defaults=True):
 
     concepts: Sequence[JsonConcept] = ()
 
-    def to_model(self, codelists: Sequence[JsonCodelist]) -> ConceptScheme:
+    def to_model(self, codelists: CodelistIndex) -> ConceptScheme:
         """Converts a JsonConceptScheme to a standard concept scheme."""
-        cls = [cl.to_model() for cl in codelists]
-        urn = (
-            "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept="
-            f"{self.agency}:{self.id}({self.version})."
-        )
-        concepts = [c.to_model(cls, urn + c.id) for c in self.concepts]
+        urn = self._concepts_urn()
+        concepts = [c.to_model(codelists, urn + c.id) for c in self.concepts]
         return ConceptScheme(
             id=self.id,
             name=self.name,
@@ -132,6 +136,13 @@ class JsonConceptScheme(ItemSchemeType, frozen=True, omit_defaults=True):
             is_partial=self.isPartial,
             valid_from=ensure_tz_aware(self.validFrom),
             valid_to=ensure_tz_aware(self.validTo),
+        )
+
+    def _concepts_urn(self) -> str:
+        """Returns the URN of the concepts of the scheme, without their id."""
+        return (
+            "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept="
+            f"{self.agency}:{self.id}({self.version})."
         )
 
     @classmethod
@@ -163,6 +174,68 @@ class JsonConceptScheme(ItemSchemeType, frozen=True, omit_defaults=True):
         )
 
 
+class ConceptResolver:
+    """Resolves the references to the concepts of a message.
+
+    Concepts are found by the agency, id and version of their scheme and
+    by their own id, and each of them is converted once, however many
+    components refer to it.
+
+    Args:
+        schemes: The concept schemes of the message. Should two of them
+            have the same agency, id and version, the first one is used.
+        codelists: The codelists and value lists the concepts may be
+            coded with.
+        converted: The same concept schemes, in the same order, if they
+            have already been converted with the same codelists and
+            value lists. Their concepts are then not converted again.
+    """
+
+    def __init__(
+        self,
+        schemes: Sequence[JsonConceptScheme],
+        codelists: CodelistIndex,
+        converted: Sequence[ConceptScheme] = (),
+    ) -> None:
+        """Instantiates the resolver."""
+        # Reversed, so that the first of two schemes (or two concepts)
+        # with the same key is the one that is kept.
+        self.__concepts = {
+            (s.agency, s.id, s.version): {
+                c.id: c for c in reversed(s.concepts)
+            }
+            for s in reversed(schemes)
+        }
+        self.__codelists = codelists
+        self.__resolved: Dict[str, Union[Concept, ItemReference]] = {}
+        # The concepts converted with their scheme are the ones returned
+        # for the references to them (the first one, should two concepts
+        # have the same URN).
+        for scheme, model in zip(schemes, converted):
+            urn = scheme._concepts_urn()
+            for c in model.concepts:
+                self.__resolved.setdefault(urn + c.id, c)
+
+    def resolve(self, urn: str) -> Union[Concept, ItemReference]:
+        """Returns the concept a URN refers to.
+
+        Args:
+            urn: The URN of the concept.
+
+        Returns:
+            The concept or, if the message does not hold it, the
+            reference to it.
+        """
+        if urn not in self.__resolved:
+            ref = parse_item_urn(urn)
+            scheme = self.__concepts.get((ref.agency, ref.id, ref.version), {})
+            concept = scheme.get(ref.item_id)
+            self.__resolved[urn] = (
+                concept.to_model(self.__codelists, urn) if concept else ref
+            )
+        return self.__resolved[urn]
+
+
 class JsonConceptSchemes(msgspec.Struct, frozen=True, omit_defaults=True):
     """SDMX-JSON payload for the list of concept schemes."""
 
@@ -179,4 +252,7 @@ class JsonConceptSchemeMessage(
 
     def to_model(self) -> ConceptScheme:
         """Returns the requested concept scheme."""
-        return self.data.conceptSchemes[0].to_model(self.data.codelists)
+        codelists = index_codelists(
+            [cl.to_model() for cl in self.data.codelists]
+        )
+        return self.data.conceptSchemes[0].to_model(codelists)

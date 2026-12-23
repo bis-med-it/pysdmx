@@ -1,3 +1,4 @@
+import asyncio
 import inspect
 
 import httpx
@@ -6,6 +7,7 @@ import pytest
 
 from pysdmx.api.fmr.maintenance import RegistryMaintenanceClient
 from pysdmx.api.stat import (
+    AsyncStatUploader,
     StatUploader,
     StructureSubmissionResult,
     SubmissionResult,
@@ -43,6 +45,12 @@ TRANSFER = "https://transfer.test"
 STRUCT_URL = f"{NSI}/rest/structure"
 IMPORT_URL = f"{TRANSFER}/import/sdmxFile"
 STATUS_URL = f"{TRANSFER}/status/request"
+# A response header that opens a session, to see which requests share a client
+SESSION = {"Set-Cookie": "SESSION=1; Path=/"}
+
+
+def _cookies(calls):
+    return [call.request.headers.get("Cookie") for call in calls]
 
 
 @pytest.fixture
@@ -305,11 +313,18 @@ def test_submit_data_ml_format(respx_mock, uploader, dataset):
     assert "text/xml" in body
 
 
-def test_submit_data_without_dataspace_raises(token, dataset):
+def test_submit_data_without_dataspace_raises(
+    respx_mock, token, codelist, dataset
+):
     up = StatUploader(NSI, TRANSFER, token=token)  # no data space
 
     with pytest.raises(Invalid, match="data space"):
         up.submit_data(dataset)
+    # submit fails before the structures are sent
+    with pytest.raises(Invalid, match="data space"):
+        up.submit(codelist, dataset)
+
+    assert not respx_mock.calls
 
 
 def test_submit_uploads_structure_then_data(
@@ -421,7 +436,11 @@ def test_submission_status_wait_polls_until_terminal(respx_mock, uploader):
     assert result.success is True
 
 
-def test_submission_status_wait_exhausts_attempts(respx_mock, uploader):
+def test_submission_status_wait_exhausts_attempts(
+    respx_mock, uploader, mocker
+):
+    # There is no wait after the last poll
+    mocker.patch("time.sleep", side_effect=AssertionError("it waited"))
     respx_mock.post(STATUS_URL).mock(
         return_value=httpx.Response(
             200, json={"executionStatus": "InProgress"}
@@ -429,10 +448,21 @@ def test_submission_status_wait_exhausts_attempts(respx_mock, uploader):
     )
 
     result = uploader.submission_status(
-        "REQ-1", wait=True, interval=0, attempts=1
+        "REQ-1", wait=True, interval=5, attempts=1
     )
 
     assert result.execution_status == "InProgress"
+
+
+def test_submission_status_wait_needs_an_attempt(uploader):
+    with pytest.raises(Invalid, match="at least once"):
+        uploader.submission_status("REQ-1", wait=True, attempts=0)
+
+
+def test_submission_status_without_request_id_raises(uploader):
+    # An acknowledgement may come without a request id
+    with pytest.raises(Invalid, match="request id"):
+        uploader.submission_status(None)
 
 
 def test_submit_structure_unreachable_raises_unavailable(
@@ -470,6 +500,13 @@ def test_delete_data_accepts_sequence(respx_mock, uploader, dataset):
 
     assert isinstance(result, SubmissionResult)
     assert ",D," in route.calls.last.request.content.decode()
+
+
+def test_data_calls_refuse_an_empty_sequence(uploader):
+    with pytest.raises(Invalid, match="At least one dataset"):
+        uploader.submit_data([])
+    with pytest.raises(Invalid, match="At least one dataset"):
+        uploader.delete_data([])
 
 
 def test_delete_data_without_dataspace_raises(token, dataset):
@@ -516,7 +553,9 @@ def test_delete_structure_sequence_dependents_first(respx_mock, uploader):
         )
     ]
     for url in urls:
-        respx_mock.delete(url).mock(return_value=httpx.Response(200, text="x"))
+        respx_mock.delete(url).mock(
+            return_value=httpx.Response(200, text="x", headers=SESSION)
+        )
 
     dsd = DataStructureDefinition(
         id="DSD_X",
@@ -541,6 +580,8 @@ def test_delete_structure_sequence_dependents_first(respx_mock, uploader):
 
     assert [r.success for r in out] == [True] * 7
     assert [str(c.request.url) for c in respx_mock.calls] == urls
+    # The deletions share a client, so the session cookie is sent back
+    assert _cookies(respx_mock.calls) == [None] + ["SESSION=1"] * 6
 
 
 def test_delete_structure_conflict_raises_invalid(respx_mock, uploader):
@@ -656,6 +697,14 @@ def test_parse_status_summary():
     assert r.logs == ("done",)
 
 
+def test_parse_status_without_outcome_yet():
+    # Transfer answers the text "None" while the import is running
+    r = _submission_from_status(
+        '{"requestId": 7, "executionStatus": "InProgress", "outcome": "None"}'
+    )
+    assert (r.success, r.outcome, r.message) == (False, None, "InProgress")
+
+
 def test_parse_status_warning_is_success():
     # A completed-with-warnings import is treated as a success, but the
     # raw outcome/execution_status remain available to strict callers.
@@ -701,3 +750,165 @@ def test_submission_result_is_frozen():
     assert isinstance(
         StructureSubmissionResult(success=True), StructureSubmissionResult
     )
+
+
+CREATED = (
+    '<m:Error><m:ErrorMessage code="201">'
+    "<c:Text>Created.</c:Text></m:ErrorMessage></m:Error>"
+)
+
+
+@pytest.fixture
+def async_uploader(token):
+    return AsyncStatUploader(NSI, TRANSFER, dataspace="design", token=token)
+
+
+def _public(cls):
+    return {
+        name: inspect.signature(method)
+        for name, method in inspect.getmembers(cls, inspect.isfunction)
+        if name == "__init__" or not name.startswith("_")
+    }
+
+
+def test_async_uploader_has_the_same_methods():
+    assert _public(AsyncStatUploader) == _public(StatUploader)
+    assert all(
+        inspect.iscoroutinefunction(getattr(AsyncStatUploader, name))
+        for name in _public(AsyncStatUploader)
+        if name != "__init__"
+    )
+
+
+@pytest.mark.asyncio
+async def test_async_submit_and_wait(
+    respx_mock, async_uploader, codelist, dataset
+):
+    respx_mock.post(STRUCT_URL).mock(
+        return_value=httpx.Response(200, text=CREATED)
+    )
+    respx_mock.post(IMPORT_URL).mock(
+        return_value=httpx.Response(200, json={"requestId": 7})
+    )
+    status_route = respx_mock.post(STATUS_URL).mock(
+        side_effect=[
+            httpx.Response(200, json={"executionStatus": "InProgress"}),
+            httpx.Response(
+                200,
+                json={"executionStatus": "Completed", "outcome": "Success"},
+            ),
+        ]
+    )
+
+    result = await async_uploader.submit(codelist, dataset)
+    # The request id of the result is polled as it is
+    status = await async_uploader.submission_status(
+        result.request_id, wait=True, interval=0
+    )
+
+    assert result.request_id == 7
+    assert status.execution_status == "Completed"
+    assert [str(c.request.url) for c in respx_mock.calls] == [
+        STRUCT_URL,
+        IMPORT_URL,
+        STATUS_URL,
+        STATUS_URL,
+    ]
+    assert "id=7" in status_route.calls.last.request.content.decode()
+
+
+@pytest.mark.asyncio
+async def test_async_data_submissions_run_together(
+    respx_mock, async_uploader, dataset
+):
+    sent = [asyncio.Event(), asyncio.Event()]
+
+    async def ack(request):
+        mine = 1 if b"other" in request.content else 0
+        sent[mine].set()
+        # Answer only once the other submission has been sent as well
+        await asyncio.wait_for(sent[1 - mine].wait(), timeout=5)
+        return httpx.Response(200, json={"requestId": mine + 1})
+
+    respx_mock.post(IMPORT_URL).mock(side_effect=ack)
+
+    results = await asyncio.gather(
+        async_uploader.submit_data(dataset),
+        async_uploader.submit_data(dataset, dataspace="other"),
+    )
+
+    assert [r.request_id for r in results] == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_async_teardown(respx_mock, async_uploader, codelist, dataset):
+    respx_mock.post(STRUCT_URL).mock(
+        return_value=httpx.Response(200, text=CREATED)
+    )
+    respx_mock.post(IMPORT_URL).mock(
+        return_value=httpx.Response(200, json={"requestId": 9})
+    )
+    respx_mock.delete(url__startswith=f"{NSI}/rest/").mock(
+        return_value=httpx.Response(200, text="x", headers=SESSION)
+    )
+    respx_mock.delete(f"{TRANSFER}/cleanup/dsd").mock(
+        return_value=httpx.Response(200, json={"success": True})
+    )
+
+    put = await async_uploader.put_structures(codelist)
+    deleted = await async_uploader.delete_data(dataset)
+    removed = await async_uploader.delete_structure(
+        [codelist, "Dataflow=TEST:DF(1.0)"]
+    )
+    cleaned = await async_uploader.cleanup_dsd("DataStructure=TEST:DSD(1.0)")
+
+    assert put.success is True
+    assert deleted.request_id == 9
+    assert [r.success for r in removed] == [True, True]
+    assert cleaned.success is True
+    assert [(c.request.method, str(c.request.url)) for c in respx_mock.calls][
+        2:
+    ] == [
+        ("DELETE", f"{NSI}/rest/dataflow/TEST/DF/1.0"),
+        ("DELETE", f"{NSI}/rest/codelist/TEST/CL_TEST/1.0"),
+        ("DELETE", f"{TRANSFER}/cleanup/dsd"),
+    ]
+    # The deletions share a client, so the session cookie is sent back
+    assert _cookies(respx_mock.calls)[2:4] == [None, "SESSION=1"]
+
+
+@pytest.mark.asyncio
+async def test_async_submission_status_wait_frees_the_event_loop(
+    respx_mock, async_uploader
+):
+    respx_mock.post(STATUS_URL).mock(
+        return_value=httpx.Response(
+            200, json={"executionStatus": "InProgress"}
+        )
+    )
+
+    # The wait between two polls can be interrupted: it does not block
+    with pytest.raises(asyncio.TimeoutError):
+        await asyncio.wait_for(
+            async_uploader.submission_status(
+                "7", wait=True, interval=60, attempts=2
+            ),
+            timeout=0.2,
+        )
+    # There is no wait after the last poll
+    status = await asyncio.wait_for(
+        async_uploader.submission_status(
+            "7", wait=True, interval=60, attempts=1
+        ),
+        timeout=5,
+    )
+
+    assert status.execution_status == "InProgress"
+
+
+@pytest.mark.asyncio
+async def test_async_send_maps_errors(respx_mock, async_uploader):
+    respx_mock.post(STATUS_URL).mock(return_value=httpx.Response(500))
+
+    with pytest.raises(InternalError):
+        await async_uploader.submission_status("7")

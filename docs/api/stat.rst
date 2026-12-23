@@ -23,6 +23,9 @@ API Reference
 .. autoclass:: pysdmx.api.stat.StatUploader
     :members:
 
+.. autoclass:: pysdmx.api.stat.AsyncStatUploader
+    :members:
+
 .. autoclass:: pysdmx.api.stat.StatEndpoints
     :members:
 
