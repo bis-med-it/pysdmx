@@ -15,10 +15,12 @@ from pysdmx.model import (
     Component,
     Components,
     Concept,
+    ConceptScheme,
     ConstraintAttachment,
     CubeKeyValue,
     CubeRegion,
     CubeValue,
+    DataType,
     Facets,
     MetadataAttribute,
     MetadataReport,
@@ -1044,3 +1046,39 @@ def test_write_sdmx_availability_constraint_structure_format():
     constraints = result.get_availability_constraints()
     assert len(constraints) == 1
     assert constraints[0] == ac
+
+
+@pytest.mark.parametrize(
+    "format",
+    [
+        Format.STRUCTURE_SDMX_ML_2_1,
+        Format.STRUCTURE_SDMX_ML_3_0,
+        Format.STRUCTURE_SDMX_ML_3_1,
+        Format.STRUCTURE_SDMX_JSON_2_0_0,
+        Format.STRUCTURE_SDMX_JSON_2_1_0,
+    ],
+)
+def test_write_facets_roundtrip(format):
+    facets = Facets(
+        min_length=1,
+        max_length=9,
+        min_value=0,
+        max_value=7.5,
+        start_value=1,
+        end_value=3,
+        interval=2,
+        time_interval="P1M",
+        decimals=2,
+        pattern="^[A-Z&<'\"]+$",
+        start_time="1950",
+        end_time="2000-01-01T00:00:00Z",
+        is_sequence=True,
+        is_multilingual=True,
+    )
+    concept = Concept("C", name="C", dtype=DataType.STRING, facets=facets)
+    cs = ConceptScheme("CS", agency="TEST", name="CS", items=[concept])
+
+    out = write_sdmx([cs], sdmx_format=format)
+
+    written = read_sdmx(out, validate=True).structures[0]
+    assert written.items[0].facets == facets

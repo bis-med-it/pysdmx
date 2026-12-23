@@ -1,0 +1,38 @@
+{
+    "meta": {
+        "id": "IREF626949",
+        "test": false,
+        "prepared": "2024-02-09T07:11:31Z",
+        "contentLanguages": [
+            "en"
+        ],
+        "sender": {
+            "id": "5B0"
+        }
+    },
+    "HierarchyAssociation": [
+        {
+            "id": "HA_TEST",
+            "urn": "urn:sdmx:org.sdmx.infomodel.codelist.HierarchyAssociation=TEST:HA_TEST(1.0)",
+            "links": [
+                {
+                    "rel": "UserDefinedOperator",
+                    "href": "https://mms-med-fmr-dev.apps.dev.ocp.bisinfo.org/sdmx/v2/structure/userdefinedoperatorscheme/SDMX/OPS/1.0/SUM",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.transformation.UserDefinedOperator=SDMX:OPS(1.0).SUM",
+                    "type": "sdmx_artefact"
+                }
+            ],
+            "names": [
+                {
+                    "locale": "en",
+                    "value": "Test Hierarchy Association"
+                }
+            ],
+            "agencyId": "TEST",
+            "version": "1.0",
+            "hierarchyRef": "urn:sdmx:org.sdmx.infomodel.codelist.Hierarchy=BIS:H_OPTION_TYPE(1.0)",
+            "linkedStructureRef": "urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=BIS:TEST(1.0).OPTION_TYPE",
+            "contextRef": "urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=BIS:DF_TEST(1.0)"
+        }
+    ]
+}

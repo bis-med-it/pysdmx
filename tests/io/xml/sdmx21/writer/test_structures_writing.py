@@ -1040,7 +1040,7 @@ def datastructure(concept_ds):
                     required=True,
                     role=Role.DIMENSION,
                     concept=concept_ds.concepts[0],
-                    local_facets=Facets(min_length="1", max_length="1"),
+                    local_facets=Facets(min_length=1, max_length=1),
                     urn="urn:sdmx:org.sdmx.infomodel.datastructure."
                     "TimeDimension=ESTAT:HLTH_RS_PRSHP1(7.0).FREQ",
                 ),
@@ -1056,7 +1056,7 @@ def datastructure(concept_ds):
                         version="1.0",
                         item_id="DIM2",
                     ),
-                    local_facets=Facets(min_length="1", max_length="1"),
+                    local_facets=Facets(min_length=1, max_length=1),
                     urn="urn:sdmx:org.sdmx.infomodel.datastructure."
                     "TimeDimension=ESTAT:HLTH_RS_PRSHP1(7.0).DIM2",
                 ),
@@ -1072,7 +1072,7 @@ def datastructure(concept_ds):
                         version="1.0",
                         item_id="DIM3",
                     ),
-                    local_facets=Facets(min_length="1", max_length="1"),
+                    local_facets=Facets(min_length=1, max_length=1),
                     urn="urn:sdmx:org.sdmx.infomodel.datastructure."
                     "TimeDimension=ESTAT:HLTH_RS_PRSHP1(7.0).DIM2",
                 ),
@@ -1111,7 +1111,7 @@ def datastructure_two_measures(concept_ds):
                     required=True,
                     role=Role.DIMENSION,
                     concept=concept_ds.concepts[0],
-                    local_facets=Facets(min_length="1", max_length="1"),
+                    local_facets=Facets(min_length=1, max_length=1),
                     urn="urn:sdmx:org.sdmx.infomodel.datastructure."
                     "TimeDimension=ESTAT:HLTH_RS_PRSHP1(7.0).FREQ",
                 ),
@@ -1737,7 +1737,9 @@ def test_bis_der(bis_sample, bis_header):
         header=bis_header,
         prettyprint=True,
     )
-    assert write_result == content
+    # Facets with their default value (e.g. isSequence="false") are not
+    # written.
+    assert write_result == content.replace(' isSequence="false"', "")
 
 
 def test_group_deletion(groups_sample, header):

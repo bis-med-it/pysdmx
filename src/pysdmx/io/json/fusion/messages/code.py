@@ -254,7 +254,10 @@ class FusionHierarchyAssociation(
     ) -> HA:
         """Converts a FusionHierarchyAssocation to a standard association."""
         cls = [cl.to_model() for cl in codelists]
-        m = find_by_urn(hierarchies, self.hierarchyRef).to_model(cls)
+        if hierarchies:
+            m = find_by_urn(hierarchies, self.hierarchyRef).to_model(cls)
+        else:
+            m = self.hierarchyRef
         return HA(
             id=self.id,
             name=self.names[0].value,

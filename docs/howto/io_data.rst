@@ -64,7 +64,9 @@ for each network operation, such as the server starting to send the message
 (600 seconds by default). It does not limit the whole download. If the
 server has not started to send the message after 60 seconds, a
 ``UserWarning`` is emitted, and another one every 10 seconds while it keeps
-waiting, so that a long wait is not silent.
+waiting, so that a long wait is not silent. The warnings are emitted from a
+thread: where threads cannot be started, as in Pyodide, the message is read
+without them.
 
 .. code-block:: python
 
@@ -177,7 +179,9 @@ A typical example to write data in Time Series with a custom header (pretty prin
 .. note::
 
     The dataset.structure defined as a Schema is needed for SDMX-ML Generic or Series messages.
-    We include here a simple example on how to create a Schema object from a DataStructureDefinition.
+    We include here a simple example on how to create a Schema object from a Dataflow and its
+    DataStructureDefinition, so that the data refers to the dataflow (``DataStructureDefinition.to_schema()``
+    gives a Schema that refers to the data structure instead).
     The DataStructureDefinition can be extracted from a SDMX Structures message, the FMR or created manually. See the
     :ref:`Structures IO tutorial <structure-io-tutorial>` for more information.
 
@@ -188,14 +192,16 @@ A typical example to write data in Time Series with a custom header (pretty prin
     from pysdmx.io import write_sdmx
     from pysdmx.io.format import Format
     from pysdmx.io.pd import PandasDataset
-    from pysdmx.model import Organisation, DataStructureDefinition
+    from pysdmx.model import Dataflow, DataStructureDefinition, Organisation
     from pysdmx.model.message import Header
 
     dsd = DataStructureDefinition(id=...,
                                   name=...,
                                   components=...)
 
-    dataset = PandasDataset(data=..., structure=dsd.to_schema())
+    dataflow = Dataflow(id="TEST_DF", agency="MD", structure=dsd)
+
+    dataset = PandasDataset(data=..., structure=dataflow.to_schema())
 
     header = Header(
         id="TEST_MESSAGE",
