@@ -34,7 +34,7 @@ ENDPOINT = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/3.0"
 QUERY = DataQuery(
     DataContext.DATAFLOW, "ESTAT", "NRG_BAL_C", "1.0", "*.*.*.*.DE"
 )
-QUERY_URL = f"{ENDPOINT}{QUERY.get_url(ApiVersion.V2_0_0, True)}/"
+QUERY_URL = f"{ENDPOINT}{QUERY.get_url(ApiVersion.V2_0_0, True)}"
 
 # The answers of Eurostat's SDMX API: to a data query it queues as an
 # asynchronous extraction, to the checks of the status of the extraction,
@@ -479,7 +479,7 @@ async def test_async_warns_while_waiting_for_the_extraction(
     # The URL of the query as requested, with its special characters quoted
     requested = (
         "https://ec.europa.eu/eurostat/api/dissemination/sdmx/3.0/data/"
-        "dataflow/ESTAT/NRG_BAL_C/1.0/%2A.%2A.%2A.%2A.DE/"
+        "dataflow/ESTAT/NRG_BAL_C/1.0/%2A.%2A.%2A.%2A.DE"
     )
     waiting = re.compile(
         f"Still waiting for the asynchronous extraction {EXTRACTION} of "

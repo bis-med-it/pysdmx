@@ -300,6 +300,11 @@ class __BaseRegistryClient:
             StructureType.PROVISION_AGREEMENT, agency, id, version
         )
 
+    def _ha_q(self, agency: str, id: str, version: str) -> StructureQuery:
+        return StructureQuery(
+            StructureType.HIERARCHY_ASSOCIATION, agency, id, version
+        )
+
     def _metadataflows_q(
         self, agency: str, id: str, version: str
     ) -> StructureQuery:
@@ -539,6 +544,28 @@ class RegistryClient(__BaseRegistryClient):
         query = super()._pa_q(agency, id, version)
         out = self.__fetch(query)
         return super()._out(out, self.deser.provision_agreement)[0]
+
+    def get_hierarchy_association(
+        self,
+        agency: str,
+        id: str,
+        version: str = "~",
+    ) -> HierarchyAssociation:
+        """Get the hierarchy association matching the supplied parameters.
+
+        Args:
+            agency: The agency maintaining the hierarchy association.
+            id: The ID of the hierarchy association to be returned.
+            version: The version of the hierarchy association to be returned.
+                The most recent version will be returned, unless specified
+                otherwise.
+
+        Returns:
+            The requested hierarchy association.
+        """
+        query = super()._ha_q(agency, id, version)
+        out = self.__fetch(query)
+        return super()._out(out, self.deser.hier_assoc)[0]
 
     def get_codes(
         self,
@@ -1138,6 +1165,28 @@ class AsyncRegistryClient(__BaseRegistryClient):
         query = super()._pa_q(agency, id, version)
         out = await self.__fetch(query)
         return super()._out(out, self.deser.provision_agreement)[0]
+
+    async def get_hierarchy_association(
+        self,
+        agency: str,
+        id: str,
+        version: str = "~",
+    ) -> HierarchyAssociation:
+        """Get the hierarchy association matching the supplied parameters.
+
+        Args:
+            agency: The agency maintaining the hierarchy association.
+            id: The ID of the hierarchy association to be returned.
+            version: The version of the hierarchy association to be returned.
+                The most recent version will be returned, unless specified
+                otherwise.
+
+        Returns:
+            The requested hierarchy association.
+        """
+        query = super()._ha_q(agency, id, version)
+        out = await self.__fetch(query)
+        return super()._out(out, self.deser.hier_assoc)[0]
 
     async def get_codes(
         self,

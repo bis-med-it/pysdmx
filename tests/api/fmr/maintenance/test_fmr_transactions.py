@@ -1,9 +1,12 @@
+import inspect
 from datetime import datetime, timezone
 
 import httpx
 import pytest
 
 from pysdmx.api.fmr.maintenance import (
+    AsyncRegistryMaintenanceClient,
+    AsyncRegistryTransactionsClient,
     RegistryMaintenanceClient,
     RegistryTransactionsClient,
 )
@@ -200,3 +203,70 @@ def test_get_transaction_with_unexpected_message(mocker, respx_mock) -> None:
 
     with pytest.raises(InternalError, match="Unexpected transaction format"):
         client.get_transaction("unexpected")
+
+
+def _public(cls):
+    return {
+        name: inspect.signature(method)
+        for name, method in inspect.getmembers(cls, inspect.isfunction)
+        if name == "__init__" or not name.startswith("_")
+    }
+
+
+@pytest.mark.parametrize(
+    ("sync", "async_"),
+    [
+        (RegistryTransactionsClient, AsyncRegistryTransactionsClient),
+        (RegistryMaintenanceClient, AsyncRegistryMaintenanceClient),
+    ],
+)
+def test_async_twin_has_the_same_methods(sync, async_) -> None:
+    assert _public(async_) == _public(sync)
+    assert all(
+        inspect.iscoroutinefunction(getattr(async_, name))
+        for name in _public(async_)
+        if name != "__init__"
+    )
+
+
+@pytest.fixture
+def transactions_mock(respx_mock):
+    with open("tests/api/fmr/maintenance/samples/tx.json", "rb") as sample:
+        respx_mock.get(
+            "https://registry.sdmx.org/ws/registry/transactions"
+        ).mock(return_value=httpx.Response(200, content=sample.read()))
+    with open(
+        "tests/io/json/sdmxjson2/deser/samples/reader/structs.json", "rb"
+    ) as sample:
+        respx_mock.get(
+            "https://registry.sdmx.org/ws/registry/transactions/9068"
+        ).mock(return_value=httpx.Response(200, content=sample.read()))
+
+
+@pytest.mark.json
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("transactions_mock")
+async def test_async_transactions() -> None:
+    client = AsyncRegistryTransactionsClient("https://registry.sdmx.org/")
+
+    transactions = await client.list_transactions()
+    transaction = await client.get_transaction("9068")
+
+    assert [t.meta.transaction_id for t in transactions] == [
+        "9068",
+        "9067",
+        "9067",
+    ]
+    assert isinstance(transaction, StructureMessage)
+    assert len(transaction.structures) == 261
+
+
+@pytest.mark.asyncio
+async def test_async_transactions_maps_http_errors(respx_mock) -> None:
+    respx_mock.get("https://registry.sdmx.org/ws/registry/transactions").mock(
+        return_value=httpx.Response(409, text="Conflict")
+    )
+    client = AsyncRegistryTransactionsClient("https://registry.sdmx.org")
+
+    with pytest.raises(Invalid, match="Client error 409"):
+        await client.list_transactions()
