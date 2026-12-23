@@ -7,6 +7,7 @@ from msgspec import Struct
 
 from pysdmx import errors
 from pysdmx.io.json.sdmxjson2.messages.core import (
+    CodelistIndex,
     ItemSchemeType,
     JsonAnnotation,
     JsonLink,
@@ -14,6 +15,7 @@ from pysdmx.io.json.sdmxjson2.messages.core import (
     NameableType,
     _self_link,
     _self_link_href,
+    index_codelists,
 )
 from pysdmx.model import (
     Agency,
@@ -268,30 +270,19 @@ class JsonHierarchicalCode(Struct, frozen=True, omit_defaults=True):
     annotations: Optional[Sequence[JsonAnnotation]] = None
     hierarchicalCodes: Sequence["JsonHierarchicalCode"] = ()
 
-    def __find_code(self, codelists: Sequence[Codelist], urn: str) -> Code:
+    def __find_code(self, codelists: CodelistIndex, urn: str) -> Code:
         r = parse_item_urn(urn)
-        f = [
-            c
-            for c in codelists
-            if (
-                c.agency == r.agency
-                and c.id == r.id
-                and c.version == r.version
-            )
-        ]
-        return [c for c in f[0].codes if c.id == r.item_id][0]
+        cl = codelists.get((r.agency, r.id, r.version))
+        codes = cl.codes if cl is not None else ()
+        found = [c for c in codes if c.id == r.item_id]
+        # A message need not hold the codelist (e.g. when it was not
+        # requested) or the code (e.g. when the codelist is partial).
+        # The code then has just the id found in its reference.
+        return found[0] if found else Code(r.item_id)
 
-    def to_model(self, codelists: Sequence[Codelist]) -> HierarchicalCode:
+    def to_model(self, codelists: CodelistIndex) -> HierarchicalCode:
         """Converts a JsonHierarchicalCode to a hierachical code."""
-        if codelists:
-            code = self.__find_code(codelists, self.code)
-            name = code.name
-            description = code.description
-        else:
-            r = parse_item_urn(self.code)
-            code = Code(r.item_id)
-            name = None
-            description = None
+        code = self.__find_code(codelists, self.code)
         codes = [c.to_model(codelists) for c in self.hierarchicalCodes]
         vf = ensure_tz_aware(self.validFrom)
         vt = ensure_tz_aware(self.validTo)
@@ -302,8 +293,8 @@ class JsonHierarchicalCode(Struct, frozen=True, omit_defaults=True):
             annotations = []
         return HierarchicalCode(
             id=code.id,
-            name=name,
-            description=description,
+            name=code.name,
+            description=code.description,
             valid_from=code.valid_from,
             valid_to=code.valid_to,
             rel_valid_from=vf,
@@ -399,9 +390,8 @@ class JsonHierarchy(ItemSchemeType, frozen=True, omit_defaults=True):
     level: Optional[JsonLevel] = None
     hierarchicalCodes: Sequence[JsonHierarchicalCode] = ()
 
-    def to_model(self, codelists: Sequence[JsonCodelist]) -> Hierarchy:
+    def to_model(self, codelists: CodelistIndex) -> Hierarchy:
         """Converts a JsonHierarchy to a standard hierarchy."""
-        cls = [cl.to_model() for cl in codelists]
         return Hierarchy(
             id=self.id,
             name=self.name,
@@ -417,7 +407,9 @@ class JsonHierarchy(ItemSchemeType, frozen=True, omit_defaults=True):
             level=self.level.to_model() if self.level else None,
             valid_from=ensure_tz_aware(self.validFrom),
             valid_to=ensure_tz_aware(self.validTo),
-            codes=tuple([i.to_model(cls) for i in self.hierarchicalCodes]),
+            codes=tuple(
+                [i.to_model(codelists) for i in self.hierarchicalCodes]
+            ),
         )
 
     @classmethod
@@ -459,7 +451,8 @@ class JsonHierarchies(Struct, frozen=True, omit_defaults=True):
 
     def to_model(self) -> Sequence[Hierarchy]:
         """Returns the requested hierarchy."""
-        return [h.to_model(self.codelists) for h in self.hierarchies]
+        codelists = index_codelists([cl.to_model() for cl in self.codelists])
+        return [h.to_model(codelists) for h in self.hierarchies]
 
 
 class JsonHierarchyAssociation(
@@ -474,7 +467,7 @@ class JsonHierarchyAssociation(
     def to_model(
         self,
         hierarchies: Sequence[JsonHierarchy],
-        codelists: Sequence[JsonCodelist],
+        codelists: CodelistIndex,
     ) -> HierarchyAssociation:
         """Converts a JsonHierarchyAssocation to a standard association."""
         if hierarchies and self.linkedHierarchy:
@@ -600,8 +593,9 @@ class JsonHierarchyAssociations(Struct, frozen=True, omit_defaults=True):
 
     def to_model(self) -> Sequence[HierarchyAssociation]:
         """Returns the requested hierarchy associations."""
+        codelists = index_codelists([cl.to_model() for cl in self.codelists])
         return [
-            ha.to_model(self.hierarchies, self.codelists)
+            ha.to_model(self.hierarchies, codelists)
             for ha in self.hierarchyAssociations
         ]
 
