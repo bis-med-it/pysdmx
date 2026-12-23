@@ -4,6 +4,7 @@ import contextlib
 import csv
 import gzip
 import os.path
+import re
 from io import BytesIO, StringIO, TextIOWrapper
 from os import PathLike
 from pathlib import Path
@@ -26,6 +27,9 @@ from pysdmx.util._net_utils import GZIP_MAGIC
 
 SCHEMA_ROOT_31 = "http://www.sdmx.org/resources/sdmxml/schemas/v3_1/"
 SCHEMA_ROOT_30 = "http://www.sdmx.org/resources/sdmxml/schemas/v3_0/"
+SCHEMA_ROOT_20 = "http://www.sdmx.org/resources/sdmxml/schemas/v2_0/"
+# The local name of the root element, after the declaration and comments
+ROOT_ELEMENT = re.compile(r"<(?![?!])(?:[\w.-]+:)?([\w.-]+)")
 # Characters read at a time from a file or a BytesIO
 READ_CHUNK_CHARS = 65536
 # Seconds to wait for each network operation when reading from a URL
@@ -102,8 +106,29 @@ def __get_generic_metadata_flavour(flavour_check: str) -> Format:
     )
 
 
+def __get_sdmx_ml_20_flavour(flavour_check: str) -> Format:
+    """Resolves the format of an SDMX-ML 2.0 message from its root element.
+
+    Only the Generic and Compact data messages of SDMX-ML 2.0 are supported.
+    """
+    root = ROOT_ELEMENT.search(flavour_check)
+    name = root.group(1) if root else ""
+    if name == "genericdata":
+        return Format.DATA_SDMX_ML_2_0_GEN
+    if name == "compactdata":
+        return Format.DATA_SDMX_ML_2_0_COMPACT
+    raise NotImplemented(
+        "Unsupported format",
+        "Only SDMX-ML 2.0 Generic and Compact data messages are supported.",
+    )
+
+
 def __get_sdmx_ml_flavour(input_str: str) -> Tuple[str, Format]:
     flavour_check = input_str[:1000].lower()
+    # SDMX-ML 2.0 roots often have no prefix, and a Generic one declares
+    # the generic namespace, which the ":generic" check below would match
+    if SCHEMA_ROOT_20 + "message" in flavour_check:
+        return input_str, __get_sdmx_ml_20_flavour(flavour_check)
     # Root-element tokens are checked first: looser substrings such as
     # ":structure" also match content of registry and error messages
     # (e.g. <str:Structures> in a SubmitStructureRequest).

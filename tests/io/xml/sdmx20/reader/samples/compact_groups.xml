@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CompactData xmlns="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/message" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <Header>
+        <ID>EXR-HIST</ID>
+        <Test>false</Test>
+        <Prepared>2026-12-02T15:56:23</Prepared>
+        <Sender id="4F0"/>
+        <DataSetAgency>ECB</DataSetAgency>
+        <DataSetID>ECB_EXR_WEB</DataSetID>
+    </Header>
+    <DataSet xmlns="http://www.ecb.europa.eu/vocabulary/stats/exr/1" xsi:schemaLocation="http://www.ecb.europa.eu/vocabulary/stats/exr/1 https://stats.ecb.europa.eu/stats/vocabulary/exr/1/2006-09-04/sdmx-compact.xsd">
+        <Group CURRENCY="AUD" CURRENCY_DENOM="EUR" EXR_TYPE="SP00" EXR_SUFFIX="A" DECIMALS="4" TITLE_COMPL="Australian dollar"/>
+        <Series FREQ="D" CURRENCY="AUD" CURRENCY_DENOM="EUR" EXR_TYPE="SP00" EXR_SUFFIX="A">
+            <Obs TIME_PERIOD="1999-01-04" OBS_VALUE="1.9100" OBS_STATUS="A"/>
+            <Obs TIME_PERIOD="1999-01-05" OBS_VALUE="1.8944" OBS_STATUS="A"/>
+        </Series>
+        <Series FREQ="M" CURRENCY="AUD" CURRENCY_DENOM="EUR" EXR_TYPE="SP00" EXR_SUFFIX="A"/>
+        <SiblingGroup CURRENCY="BGN" CURRENCY_DENOM="EUR" EXR_TYPE="SP00" EXR_SUFFIX="A" DECIMALS="3" TITLE_COMPL="Bulgarian lev">
+            <Series FREQ="D" CURRENCY="BGN" CURRENCY_DENOM="EUR" EXR_TYPE="SP00" EXR_SUFFIX="A">
+                <Obs TIME_PERIOD="1999-01-04" OBS_VALUE="1.9558" OBS_STATUS="A"/>
+            </Series>
+        </SiblingGroup>
+    </DataSet>
+</CompactData>

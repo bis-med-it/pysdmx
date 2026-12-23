@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?><!--NSI Web Service v10.11.8.1--><CompactData xmlns:ns1="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=BE2:DF_EXR(1.0):compact" xmlns="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/message" xmlns:common="http://www.SDMX.org/resources/SDMXML/schemas/v2_0/common" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xml="http://www.w3.org/XML/1998/namespace"><Header><ID>IREF401557</ID><Test>true</Test><Prepared>2026-12-03T10:37:09</Prepared><Sender id="disseminate_-_DotStat_v8" /><KeyFamilyRef>DSD_EXR</KeyFamilyRef><KeyFamilyAgency>BE2</KeyFamilyAgency><DataSetID>DSD_EXR</DataSetID><DataSetAction>Information</DataSetAction></Header><ns1:DataSet action="Information" dataflowID="DF_EXR" dataflowAgencyID="BE2"><ns1:Series FREQ="M" EXR_CURRENCY="USD">
+        <ns1:Obs TIME_PERIOD="2025-01" OBS_VALUE="1.0353727272727" OBS_STATUS="A" DECIMALS="4" />
+        <ns1:Obs TIME_PERIOD="2025-02" OBS_VALUE="1.04125" OBS_STATUS="A" DECIMALS="4" />
+        <ns1:Obs TIME_PERIOD="2025-03" OBS_VALUE="1.0806809523809" OBS_STATUS="A" DECIMALS="4" />
+    </ns1:Series></ns1:DataSet></CompactData>
