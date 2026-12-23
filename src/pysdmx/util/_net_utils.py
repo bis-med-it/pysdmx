@@ -28,7 +28,8 @@ def map_httpx_errors(
         if s == 404:
             msg = (
                 "The requested resource(s) could not be found in the "
-                f"targeted service. The query was `{q}`"
+                f"targeted service. The query was `{q}`. "
+                f"The error message was: `{t}`."
             )
             raise errors.NotFound("Not found", msg) from e
         elif s < 500:

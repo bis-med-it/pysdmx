@@ -3,14 +3,18 @@ import json
 import msgspec
 import pytest
 
+from pysdmx.io import read_sdmx
 from pysdmx.io.json.sdmxjson2.messages import JsonDataStructuresMessage
+from pysdmx.io.json.sdmxjson2.writer.v2_1.structure import write
 from pysdmx.model import (
     Component,
     Components,
     Concept,
+    ConceptScheme,
     DataStructureDefinition,
     DataType,
     ItemReference,
+    Role,
 )
 
 
@@ -126,3 +130,23 @@ def test_bug_617(body_bug_617):
     dsd = dsds[0]
     bp = dsd.components["BASE_PER"]
     assert bp.dtype == DataType.REP_TIME_PERIOD
+
+
+def test_concepts_without_self_link_get_urn():
+    urn = "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=A:CS(1.0).FREQ"
+    freq = Concept("FREQ", name="Frequency", urn=urn)
+    cs = ConceptScheme("CS", agency="A", name="CS", items=[freq])
+    dsd = DataStructureDefinition(
+        "D",
+        agency="A",
+        name="D",
+        components=Components([Component("FREQ", True, Role.DIMENSION, freq)]),
+    )
+
+    msg = read_sdmx(write([cs, dsd]), validate=False)
+
+    assert msg.get_concept_schemes()[0].concepts[0].urn == urn
+    assert (
+        msg.get_data_structure_definitions()[0].components[0].concept.urn
+        == urn
+    )
