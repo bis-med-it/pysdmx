@@ -1,6 +1,7 @@
 from typing import Any, Optional
 
 import pandas as pd
+import pyarrow as pa
 
 from pysdmx.errors import Invalid
 from pysdmx.io.pd import PandasDataset
@@ -106,6 +107,10 @@ def transform_dataframe_for_writing(
     - Empty strings for required components -> "NaN" or "#N/A"
     - Empty strings for optional components -> None (to be skipped)
 
+    Floating-point values are written as the SDMX-ML writers write them,
+    i.e. in the shortest form that reads back as the same value (e.g.
+    ``7`` for ``7.0``).
+
     Args:
         df: The DataFrame to transform.
         schema: The Schema containing component definitions.
@@ -116,6 +121,12 @@ def transform_dataframe_for_writing(
     df = df.copy()
     for component in schema.components:
         if component.id in df.columns:
+            col = df[component.id]
+            if pd.api.types.is_float_dtype(col.dtype):
+                # NaN, unlike nulls, would otherwise become "nan"
+                missing = col.astype("float64").isna()
+                text = col.astype(pd.ArrowDtype(pa.string()))
+                df[component.id] = text.mask(missing)
 
             def transform_value(
                 v: Any,
