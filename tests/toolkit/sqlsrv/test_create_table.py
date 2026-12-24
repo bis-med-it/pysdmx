@@ -269,3 +269,60 @@ def test_custom_pk_with_identity(dsi):
     sta = create_table(dsi, extra_columns=extra_cols, pk_fields=["ROW_ID"])
 
     assert sta == expected
+
+
+@pytest.mark.parametrize(
+    ("dimensions", "attributes", "expected"),
+    [
+        (
+            ["D1"],
+            {"DATASET": "D", "OBS": "O", "KEY": "D1"},
+            ["KEY", "OBS", "DATASET"],
+        ),
+        (
+            ["D1", "D2"],
+            {"DATASET": "D", "OBS": "O", "KEY": "D1,D2", "SERIES": "D1"},
+            ["KEY", "OBS", "SERIES", "DATASET"],
+        ),
+        (
+            ["D1", "D2", "D3"],
+            {
+                "DATASET": "D",
+                "OBS": "O",
+                "KEY": "D1,D2,D3",
+                "SERIES": "D1,D2",
+                "GROUP": "D1",
+            },
+            ["KEY", "OBS", "SERIES", "GROUP", "DATASET"],
+        ),
+    ],
+)
+def test_attributes_appear_once_ordered_by_level(
+    dimensions, attributes, expected
+):
+    comps = [
+        Component(d, True, Role.DIMENSION, Concept(d), DataType.STRING)
+        for d in dimensions
+    ]
+    comps.append(
+        Component(
+            "VALUE", False, Role.MEASURE, Concept("VALUE"), DataType.INTEGER
+        )
+    )
+    comps.extend(
+        Component(
+            a,
+            False,
+            Role.ATTRIBUTE,
+            Concept(a),
+            DataType.STRING,
+            attachment_level=level,
+        )
+        for a, level in attributes.items()
+    )
+
+    sta = create_table(DataflowInfo("TEST", Components(comps), "SDMX"))
+
+    definitions = sta.split("    CONSTRAINT")[0].splitlines()[1:]
+    columns = [d.split()[0] for d in definitions]
+    assert columns == [*dimensions, "VALUE", *expected]
