@@ -167,7 +167,8 @@ def get_select_statement(
         schema_name: The name of the schema to which the table belongs.
         filters: The filters to be considered in the SQL WHERE clause.
         columns: The columns from which to fetch data.
-        sort: How to sort data.
+        sort: How to sort data. If it is not supplied, the order of the rows
+            is not guaranteed, including when offset or limit are used.
         offset: The number of rows to skip before starting to return rows.
         limit: The maximum number of rows to return after the offset.
         case_mode: Controls string matching case sensitivity in WHERE clauses.
@@ -190,6 +191,9 @@ def get_select_statement(
     cols = get_select_columns(columns)
     sc = get_sort_clause(sort)
     pag = get_pagination_clause(offset, limit)
+    if pag and not sc:
+        # SQL Server only accepts OFFSET / FETCH as part of ORDER BY
+        sc = " ORDER BY (SELECT NULL)"
 
     # It is safe to ignore S608, as the input is sanitized.
     return f"SELECT {cols} FROM {target}{where}{sc}{pag}", values  # noqa: S608
@@ -575,7 +579,11 @@ def __order_components(comps: Components) -> Collection[Component]:
             comps.attributes,
             lambda c: (
                 c.attachment_level == "O"
-                or len(c.attachment_level.split(",")) == len(comps.dimensions)
+                or (
+                    c.attachment_level != "D"
+                    and len(c.attachment_level.split(","))
+                    == len(comps.dimensions)
+                )
             ),
         )
     )
@@ -583,7 +591,9 @@ def __order_components(comps: Components) -> Collection[Component]:
         __match_and_sort(
             comps.attributes,
             lambda c: (
-                len(c.attachment_level.split(",")) == len(comps.dimensions) - 1
+                c.attachment_level not in ["D", "O"]
+                and len(c.attachment_level.split(","))
+                == len(comps.dimensions) - 1
             ),
         )
     )
@@ -597,9 +607,7 @@ def __order_components(comps: Components) -> Collection[Component]:
         )
     )
     out.extend(  # Finally, add dataflow-level attributes
-        __match_and_sort(
-            comps.attributes, lambda c: c.attachment_level.split(",") == "D"
-        )
+        __match_and_sort(comps.attributes, lambda c: c.attachment_level == "D")
     )
     return out
 

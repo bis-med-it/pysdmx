@@ -30,6 +30,42 @@ def test_select_statement():
     assert values[0] == "UY2"
 
 
+@pytest.mark.parametrize(
+    ("offset", "limit", "expected"),
+    [
+        (
+            0,
+            10,
+            "SELECT * FROM dbo.BOP ORDER BY (SELECT NULL) "
+            "OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY",
+        ),
+        (
+            20,
+            10,
+            "SELECT * FROM dbo.BOP ORDER BY (SELECT NULL) "
+            "OFFSET 20 ROWS FETCH NEXT 10 ROWS ONLY",
+        ),
+        (
+            20,
+            None,
+            "SELECT * FROM dbo.BOP ORDER BY (SELECT NULL) OFFSET 20 ROWS",
+        ),
+    ],
+)
+def test_pagination_without_sort(offset, limit, expected):
+    select, values = get_select_statement("BOP", offset=offset, limit=limit)
+
+    assert select == expected
+    assert values == []
+
+
+def test_no_order_by_without_sort_and_pagination():
+    select, values = get_select_statement("BOP")
+
+    assert select == "SELECT * FROM dbo.BOP"
+    assert values == []
+
+
 def test_select_statement_case_mode_sensitive():
     schema_name = "SDMX"
     table_name = "BOP"
