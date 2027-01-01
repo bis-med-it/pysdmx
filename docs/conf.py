@@ -4,6 +4,8 @@ import asyncio
 import os
 import sys
 
+from docutils import nodes
+
 if (
     sys.version_info[0] == 3
     and sys.version_info[1] >= 8
@@ -35,7 +37,13 @@ extensions = [
     "sphinx.ext.napoleon",
     "sphinx_rtd_theme",
     "sphinx_autodoc_typehints",
+    "sphinx_llm.txt",
 ]
+
+# Publish Markdown for agents alongside the HTML documentation.
+llms_txt_full_build = True
+llms_txt_suffix_mode = "replace"
+markdown_http_base = "https://py.sdmx.io"
 
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ["_templates"]
@@ -52,3 +60,20 @@ exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 # a list of builtin themes.
 #
 html_theme = "sphinx_rtd_theme"
+
+
+def preserve_markdown_abbreviations(app, doctree, docname):
+    """Render abbreviations as text in the generated Markdown."""
+    if app.builder.name != "llms-markdown":
+        return
+    for node in list(doctree.findall(nodes.abbreviation)):
+        text = node.astext()
+        explanation = node.get("explanation")
+        if explanation:
+            text = f"{text} ({explanation})"
+        node.replace_self(nodes.Text(text))
+
+
+def setup(app):
+    """Register documentation transforms."""
+    app.connect("doctree-resolved", preserve_markdown_abbreviations)

@@ -27,6 +27,7 @@ Your opinionated Python SDMX library.
    :caption: Data discovery
 
    howto/dc
+   howto/for_agents
    howto/stat
    howto/fmr_to_stat
    howto/stat_fmr_sync
