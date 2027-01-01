@@ -105,8 +105,8 @@ gather detailed **information about it** to learn how to
 
 .. code-block:: python
     
-    # Fetch information about the WS_CBS_PUB dataflow
-    cbs = conn.dataflow(flows[0])
+    # Use the identifier from the results above, regardless of their order.
+    cbs = conn.dataflow("BIS:WS_CBS_PUB(1.0)")
 
 Basic information
 ^^^^^^^^^^^^^^^^^
