@@ -13,6 +13,9 @@ retrieval profile to:
 2. Inspect a selected dataflow to build effective queries.
 3. Retrieve filtered data as a pandas DataFrame.
 
+For a small offline check of discovery decisions, see the
+[synthetic evaluation cases](references/discovery-check/README.md).
+
 ## Prerequisites
 
 - Install extra dependencies: `pysdmx[data]`
