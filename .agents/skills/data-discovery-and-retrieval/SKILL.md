@@ -198,28 +198,32 @@ Important parser note:
 - Do not generate `OR` in query strings.
 - For multiple values of the same component, use `IN (...)` instead.
 
-Date cutoff note:
+#### Apply a date cutoff
 
-- Prefer pushing date/time filters such as `TIME_PERIOD >= '2020-Q1'`
-  down to the service first, both for `dataflow(...)` and `data(...)`,
-  when the targeted service is known or expected to support them.
-- Date/datetime comparisons in string queries may not be supported for
-  all datasets/connectors.
-- If the service rejects the query, ignores the date constraint, or returns
-  inconsistent results, fall back to retrieving the narrowest safe subset
-  first (for example by non-time dimensions) and then apply time filtering
-  in pandas.
+Send the cutoff with the other filters. Check the returned periods locally
+in case the service ignored the cutoff. With the default index, read
+`TIME_PERIOD` from the index alongside `SERIES_KEY`.
+
+Use this example only with a dataflow that supports `FREQ=M` and
+`REF_AREA=RU`. The comparison assumes zero-padded monthly periods
+in `YYYY-MM` format.
 
 ```python
-query = "FREQ = 'M' AND REF_AREA = 'RU' AND TIME_PERIOD >= '2018-01'"
-
-try:
-    df = conn.data(cbs, query)
-except Exception:
-    df = conn.data(cbs, "FREQ = 'M' AND REF_AREA = 'RU'")
-
-df = df[df["TIME_PERIOD"] >= "2018-01"]
+def read_monthly(conn, dataflow):
+    cutoff = "2018-01"
+    query = f"FREQ = 'M' AND REF_AREA = 'RU' AND TIME_PERIOD >= '{cutoff}'"
+    df = conn.data(dataflow, query)
+    periods = df.index.get_level_values("TIME_PERIOD")
+    return df.loc[periods >= cutoff]
 ```
+
+If the request fails, report the error. A timeout or an invalid query
+does not establish that the service lacks date filtering. Only consider
+a query without the cutoff when that limitation is confirmed. First check
+the size of the remaining subset with `dataflow(..., filters=...)` and
+keep all other filters. Apply the same cutoff locally.
+
+#### DataFrame options
 
 Default behavior:
 
@@ -287,8 +291,9 @@ When an agent is asked to discover and retrieve data, use this sequence:
 9. When retrieving observations, push down time filters first if the
   service is known or expected to support them.
 10. Retrieve a constrained sample with `data(...)`.
-11. If time-filter pushdown fails or behaves incorrectly, retry with the
-  narrowest non-time subset and apply the time cutoff locally.
+11. Verify the returned periods. Follow the
+    [date cutoff guidance](#apply-a-date-cutoff) before considering a
+    wider request.
 12. Only then expand scope (more columns, broader filters, or full pull).
 
 ### Safety and efficiency defaults for agents
@@ -304,9 +309,8 @@ When an agent is asked to discover and retrieve data, use this sequence:
   `data(...)` unless observation retrieval is explicitly requested.
 - Compare `obs_count` and `series_count` between full and filtered
   availability to decide whether additional narrowing is needed.
-- Prefer server-side time-filter pushdown when supported, but fall back to
-  local pandas filtering if the service does not support date comparisons
-  correctly.
+- Keep time filters on the request. Never widen a query automatically
+  after an error.
 - Request only needed columns via `columns` when possible.
 - Keep `labels="id"` unless human-readable output is explicitly required.
 - Prefer schema-applied dtypes unless downstream logic needs raw strings.
