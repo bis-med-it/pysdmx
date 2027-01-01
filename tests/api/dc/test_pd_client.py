@@ -446,6 +446,36 @@ def test_data_query_no_skeys(
     assert "SERIES_KEY" not in data.columns
 
 
+@pytest.mark.parametrize("infer_index", [True, False])
+def test_data_query_header_only(
+    respx_mock,
+    client,
+    query_availability,
+    query_data,
+    json_availability,
+    csv_data,
+    infer_index,
+):
+    respx_mock.get(query_availability).mock(
+        return_value=httpx.Response(200, content=json_availability)
+    )
+    header = csv_data.splitlines(keepends=True)[0]
+    respx_mock.get(query_data).mock(
+        return_value=httpx.Response(200, content=header)
+    )
+    dfref = Reference("Dataflow", "BIS", "BIS_DER", "1.0")
+
+    data = client.data(dfref, infer_index=infer_index)
+
+    assert len(data) == 0
+    assert "OBS_VALUE" in data.columns
+    if infer_index:
+        assert list(data.index.names) == ["SERIES_KEY", "TIME_PERIOD"]
+    else:
+        assert "SERIES_KEY" in data.columns
+        assert "TIME_PERIOD" in data.columns
+
+
 def test_data_query_with_index(
     respx_mock,
     client,

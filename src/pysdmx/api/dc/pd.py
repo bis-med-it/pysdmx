@@ -247,7 +247,13 @@ class PandasConnector(BasicConnector):
                     for d in flow.components.dimensions  # type: ignore[union-attr]
                     if d.id != "TIME_PERIOD"
                 ]
-                df["SERIES_KEY"] = df[dim_cols].map(str).agg(".".join, axis=1)
+                dimensions = df[dim_cols]
+                # Row-wise aggregation can return a DataFrame for zero rows.
+                df["SERIES_KEY"] = (
+                    pd.Series(index=df.index, dtype=str)
+                    if df.empty
+                    else dimensions.map(str).agg(".".join, axis=1)
+                )
 
             # Select requested columns
             if columns:
