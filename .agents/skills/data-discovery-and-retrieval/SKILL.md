@@ -69,7 +69,7 @@ Use one unfiltered `dataflows()` call when the service is already known:
 
 ```python
 flows = conn.dataflows()
-terms = ["exchange rate", "swiss franc", "dollar"]
+terms = ["consolidated banking", "ws_cbs_pub"]
 matches = []
 
 for flow in flows:
@@ -96,14 +96,26 @@ labels inside broader dataflows.
 - A URN string.
 - Any object exposing `id`, `agency`, and `version`.
 
-Inspect the candidate:
+Inspect the matching candidate. A service can list unrelated dataflows
+first. If no candidates match, search the component and code labels as
+described above. If several match, compare their agency, ID, version and
+coverage before choosing. Ask for clarification if the choice is still
+ambiguous.
 
 ```python
-cbs = conn.dataflow(flows[0])
+if len(matches) != 1:
+    candidates = [flow.short_urn for flow in matches]
+    raise ValueError(f"Expected one matching dataflow, found {candidates}")
+
+cbs = conn.dataflow(matches[0])
 print(f"Name: {cbs.name}")
 print(f"Number of observations: {cbs.obs_count}")
 print(f"Number of series: {cbs.series_count}")
 ```
+
+For example, two agencies might both publish a flow called "Consolidated
+banking". Once you have confirmed which one the user wants, pass its
+reference directly, as in the [end-to-end template](#minimal-end-to-end-template).
 
 Use `obs_count` and `series_count` (when available) as early size signals.
 If either metric is large, tighten filters before pulling data.
@@ -182,10 +194,11 @@ The `data` method requires `dataflow` and returns a DataFrame when using
 Translate natural language intent into `component_id = code_id` filters
 using Step 2 metadata.
 
-Example:
+For example, use the same banking dataflow and filters you checked in
+Step 2.
 
 ```python
-query = "FREQ = 'D' AND EXR_TYPE = 'SP00' AND CUR = 'CHF'"
+query = "L_POSITION = 'D' AND L_REP_CTY = 'CH'"
 df = conn.data(cbs, query)
 ```
 
@@ -316,15 +329,17 @@ When an agent is asked to discover and retrieve data, use this sequence:
 
 ### Minimal end-to-end template
 
+Once you have identified the dataflow, use its agency, ID and version
+to make the choice reproducible. Here the target is the BIS consolidated
+banking statistics dataflow.
+
 ```python
 from pysdmx.api.dc import Endpoints
 from pysdmx.api.dc.pd import PandasConnector
 
 conn = PandasConnector(Endpoints.BIS)
 
-flows = conn.dataflows()
-target = next(f for f in flows if "banking" in str(f.name).lower())
-detail = conn.dataflow(target)
+detail = conn.dataflow("BIS:WS_CBS_PUB(1.0)")
 
 subset = conn.dataflow(
     detail,
