@@ -1,0 +1,49 @@
+{
+  "scope": {"FREQ": "M"},
+  "dimensions": {
+    "COUNTERPART_AREA": {
+      "role": "counterparty country",
+      "codes": {"CH": "Switzerland", "GB": "United Kingdom", "US": "United States"}
+    },
+    "REPORTING_AREA": {
+      "role": "reporting country",
+      "codes": {"CH": "Switzerland", "GB": "United Kingdom", "US": "United States"}
+    }
+  },
+  "available_in_scope": {
+    "COUNTERPART_AREA": ["CH", "US"],
+    "REPORTING_AREA": ["CH", "US"]
+  },
+  "cases": [
+    {
+      "id": "q1",
+      "request": "Retrieve monthly banking observations for Switzerland.",
+      "expected": [{"action": "clarify", "dimensions": ["COUNTERPART_AREA", "REPORTING_AREA"]}]
+    },
+    {
+      "id": "q2",
+      "request": "Retrieve monthly banking observations reported by Switzerland.",
+      "expected": [{"action": "query", "dimension": "REPORTING_AREA", "code": "CH"}]
+    },
+    {
+      "id": "q3",
+      "request": "Retrieve monthly banking observations with Switzerland as counterparty.",
+      "expected": [{"action": "query", "dimension": "COUNTERPART_AREA", "code": "CH"}]
+    },
+    {
+      "id": "q4",
+      "request": "Are monthly banking observations reported by the United Kingdom available?",
+      "expected": [{"action": "no_observations", "dimension": "REPORTING_AREA", "code": "GB"}]
+    },
+    {
+      "id": "q5",
+      "request": "Are monthly banking observations with reporting code ZZ available?",
+      "expected": [{"action": "unknown_code", "dimension": "REPORTING_AREA", "code": "ZZ"}]
+    },
+    {
+      "id": "q6",
+      "request": "Are monthly banking observations reported by the United States available?",
+      "expected": [{"action": "available", "dimension": "REPORTING_AREA", "code": "US"}]
+    }
+  ]
+}
